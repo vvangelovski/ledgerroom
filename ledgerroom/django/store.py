@@ -1,4 +1,6 @@
 from dataclasses import asdict
+from django.db.models import F
+from django.utils import timezone
 from django.db import transaction, IntegrityError
 from ledgerroom import Capabilities, Conflict, retry
 from .models import Record, Pending, ArchiveReceipt
@@ -61,7 +63,14 @@ class DjangoStore:
             raise RuntimeError("Archive outside transactions with USE_TZ enabled")
         count = 0
         for item in self.pending.select_related("record").order_by("record_id")[:limit]:
-            receipt = backend.store(item.record.event())
+            try:
+                receipt = backend.store(item.record.event())
+            except Exception:
+                self.pending.filter(pk=item.pk).update(
+                    archive_failures=F("archive_failures") + 1,
+                    last_failure_at=timezone.now(),
+                )
+                raise
             with transaction.atomic(using=self.using):
                 ArchiveReceipt.objects.using(self.using).create(
                     record_id=item.pk, **asdict(receipt)

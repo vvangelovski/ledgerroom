@@ -37,3 +37,5 @@ for row in ArchiveReceipt.objects.select_related("record").iterator():
 ```
 
 A newer version or delete marker may obscure a locked version. Retain and back up receipts. The local database remains editable. This check alone cannot establish completeness of history or regulatory compliance.
+
+Pending rows record the count and last time of backend failures. Run migrations before upgrading workers. Exception messages are not persisted. See the [Backroom example](../examples/history/README.md) for read-only inspection.

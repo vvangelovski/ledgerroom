@@ -20,6 +20,8 @@ class Record(models.Model):
 
 
 class Pending(models.Model):
+    archive_failures = models.PositiveIntegerField(default=0)
+    last_failure_at = models.DateTimeField(null=True)
     record = models.OneToOneField(Record, on_delete=models.PROTECT, primary_key=True)
 
 

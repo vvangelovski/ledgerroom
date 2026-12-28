@@ -1,0 +1,70 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest import skipUnless
+
+from django.db import connection, connections
+from django.test import TransactionTestCase
+from engineroom import ActorRef, CallContext, Status
+from ledgerroom import Conflict, Event
+from .operations import store, warehouse, replay
+from .models import Stock
+
+
+@skipUnless(connection.vendor in ("postgresql", "mysql"), "Requires a server database")
+class ServerRace(TransactionTestCase):
+    def race(self, write):
+        barrier = Barrier(8, timeout=20)
+
+        def worker(n):
+            try:
+                connection.ensure_connection()
+                barrier.wait()
+                return write(n)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(8) as pool:
+            return list(pool.map(worker, range(8)))
+
+    def test_stock(self):
+        item = Stock.objects.create(workspace="north", receiver="alice")
+
+        def receive(n):
+            ctx = CallContext(
+                actor=ActorRef("user", "warehouse", "alice"),
+                workspace="north",
+                correlation_id=str(n),
+            )
+            return warehouse.execute(
+                ctx,
+                item.pk,
+                operation="receive",
+                version=1,
+                expected_revision="0",
+                data={"delivery_id": str(n), "quantity": n + 1},
+            ).status
+
+        results = self.race(receive)
+        self.assertCountEqual(results, [Status.OK] + [Status.CONFLICT] * 7)
+        item.refresh_from_db()
+        events = store.read("north", f"stock:{item.pk}")
+        self.assertEqual(item.quantity, results.index(Status.OK) + 1)
+        self.assertEqual(replay(events), item.quantity)
+        self.assertEqual((item.revision, len(events), store.pending.count()), (1, 1, 1))
+
+    def test_competing_appends(self):
+        def append(n):
+            try:
+                store.append(Event("north", "stock", 1, str(n), "received", "{}"))
+                return True
+            except Conflict:
+                return False
+
+        self.assertEqual(sum(self.race(append)), 1)
+        self.assertEqual(store.pending.count(), 1)
+
+    def test_identical_retries(self):
+        event = Event("north", "stock", 1, "one", "received", "{}")
+        self.assertEqual(self.race(lambda n: store.append(event)), [event] * 8)
+        self.assertEqual(store.read("north", "stock"), (event,))
+        self.assertEqual(store.pending.count(), 1)
