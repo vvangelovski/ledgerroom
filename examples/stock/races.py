@@ -68,3 +68,27 @@ class ServerRace(TransactionTestCase):
         self.assertEqual(self.race(lambda n: store.append(event)), [event] * 8)
         self.assertEqual(store.read("north", "stock"), (event,))
         self.assertEqual(store.pending.count(), 1)
+
+    def test_concurrent_workers(self):
+        from threading import Lock
+        from ledgerroom.django.store import DjangoStore
+
+        log = []
+        guard = Lock()
+        for revision in range(1, 4):
+            for i in range(8):
+                store.append(
+                    Event(
+                        "north", str(i), revision, f"{i}-{revision}", "received", "{}"
+                    )
+                )
+
+        def send(event):
+            with guard:
+                log.append((event.stream, event.revision))
+
+        results = self.race(lambda _: DjangoStore().work(send=send))
+        self.assertEqual(sum(r["delivered"] for r in results), 24)
+        self.assertFalse(store.pending.exists())
+        for i in range(8):
+            self.assertEqual([r for s, r in log if s == str(i)], [1, 2, 3])

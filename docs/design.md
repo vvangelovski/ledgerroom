@@ -8,7 +8,7 @@ MemoryStore serializes writes within one instance. DjangoStore checks the predec
 
 ## 002 — Transactional delivery
 
-Each Django append creates a pending row in the same transaction. A worker removes it after successful delivery. This provides at-least-once delivery with repeated drains. A failing callback stops the batch. Operators must monitor pending rows and retry failures. The prototype supports one destination.
+Each Django append creates a pending row in the same transaction. A worker removes it after successful delivery. This provides at-least-once delivery with repeated drains. The fail-fast helpers stop on a callback error. [Leased workers](workers.md) defer failed rows and continue with other streams. Operators must monitor pending rows and retry failures. The prototype supports one destination.
 
 ## 003 — Retention belongs to storage
 

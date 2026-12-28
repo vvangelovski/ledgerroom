@@ -6,7 +6,7 @@ Use a dedicated versioned bucket with Object Lock and default COMPLIANCE retenti
 
 Install with `python -m pip install -e '.[django,s3]'`, enable USE_TZ and apply migrations. Configure a future ISO 8601 timestamp with an explicit offset in LEDGERROOM_MINIMUM_UNTIL. Use a stable deadline for a batch and its retries. The operator owns policy selection and renewal.
 
-Run one worker outside database transactions. Choose either archive or drain for this outbox. They consume the same rows. Events already drained are excluded.
+For the fail-fast example below run one worker outside database transactions. See [leased workers](workers.md) for concurrent delivery. Choose either archive or drain for this outbox. They consume the same rows. Events already drained are excluded.
 
 ```python
 import os
@@ -75,7 +75,7 @@ Use this on an archive-only outbox. A scan starts from local rows. It cannot det
 
 ### Repair one lost acknowledgment
 
-Pause the worker. Confirm the pending record ID from the audit and the exact version ID from the storage provider. Check the intended bucket and database. Replace the sample values.
+Pause all workers. Confirm the pending record ID from the audit and the exact version ID from the storage provider. Check the intended bucket and database. Replace the sample values.
 
 ```sh
 python manage.py ledger_archive recover --record 42 --object-version VERSION_ID

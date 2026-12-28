@@ -259,3 +259,24 @@ def restore(archive, digest, version, *, using="default", apply=False, project=N
                         using,
                     )
         return count
+
+
+def verify_local(archive, digest, version, *, using="default"):
+    """Check local canonical bytes against an independently trusted reference."""
+    with _scratch() as db:
+        rows = _rows(using)
+        checked = 0
+        for item in _entries(archive, dict(digest=digest, version=version), db):
+            row = next(rows, None)
+            if row is None:
+                raise Unverified("Missing local history")
+            event = row.event()
+            data = envelope(event)
+            if (
+                len(data) != item["size"]
+                or key_for(event) != item["key"]
+                or sha256(data).hexdigest() != item["digest"]
+            ):
+                raise Unverified("Local history differs from checkpoint")
+            checked += 1
+        return dict(verified=checked, uncheckpointed=sum(1 for _ in rows))

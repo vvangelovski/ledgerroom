@@ -5,10 +5,10 @@ from django.utils.module_loading import import_string
 
 
 class Command(BaseCommand):
-    help = "Create a protected checkpoint or restore into an isolated, empty database."
+    help = "Create, verify or restore an archive checkpoint."
 
     def add_arguments(self, parser):
-        parser.add_argument("action", choices=["create", "restore"])
+        parser.add_argument("action", choices=["create", "restore", "verify"])
         parser.add_argument("--database", default="default")
         parser.add_argument("--digest")
         parser.add_argument("--object-version")
@@ -31,16 +31,20 @@ class Command(BaseCommand):
             raise CommandError("Configure LEDGERROOM_ARCHIVE_FACTORY and USE_TZ")
         if action == "create" and (digest or object_version or apply):
             raise CommandError("Unexpected restore options")
-        if action == "restore" and (not digest or not object_version):
+        if action == "verify" and apply:
+            raise CommandError("Verification is read-only")
+        if action != "create" and (not digest or not object_version):
             raise CommandError("Supply --digest and --object-version")
         try:
-            from ledgerroom.django.recovery import checkpoint, restore
+            from ledgerroom.django.recovery import checkpoint, restore, verify_local
 
             archive = (
                 import_string(factory) if isinstance(factory, str) else factory
             )()
             if action == "create":
                 result = checkpoint(archive, database, base=base)
+            elif action == "verify":
+                result = verify_local(archive, digest, object_version, using=database)
             else:
                 count = restore(
                     archive, digest, object_version, using=database, apply=apply

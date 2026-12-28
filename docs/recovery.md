@@ -82,3 +82,13 @@ One macOS run with Python 3.12 and Django 5.2 produced the following results. Th
 | Restore including verification | 9.381 | 2.061 | 100,000 |
 
 All 100,000 records and receipts matched row for row after restore. Peak RSS across the entire process was 220.1 MiB. Object SQL time is included in elapsed time. Event read counts exclude manifest traffic. The incremental run read 180 prior pages and wrote and checked 20 new pages. The full run wrote and checked 200 pages. The fixture deduplicates identical keys. Seeding uses bulk inserts, so these numbers do not measure application write throughput. The elapsed times include no network latency and should not be used as S3 recovery estimates. Run the separate RustFS drill to exercise Object Lock and versioned reads.
+
+## Verify local data against an independent checkpoint
+
+```sh
+python manage.py ledger_checkpoint verify --digest DIGEST --object-version VERSION
+```
+
+Supply the independently retained digest and version. For a consistent report, pause writers. This read-only check verifies the SHA-256 digest of every manifest page and the canonical event bytes of the corresponding local records in order. A missing or altered covered record fails the command. The JSON result separates verified events from later uncheckpointed rows. Those later rows have no integrity assurance from this reference.
+
+This check reads manifest pages only from the archive. Use `ledger_archive audit` to inspect the archived event bodies and receipts themselves. A digest obtained from the same compromised source as the data cannot establish authenticity. Keep the trusted reference separately.

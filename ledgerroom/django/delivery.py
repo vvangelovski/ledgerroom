@@ -1,0 +1,131 @@
+"""Short database claims, external delivery and fenced acknowledgments."""
+
+from dataclasses import asdict, dataclass
+from datetime import timedelta
+from uuid import uuid4
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Exists, OuterRef, Q, F
+from django.utils import timezone
+from .models import Pending, ArchiveReceipt
+
+
+@dataclass(frozen=True)
+class RetryPolicy:
+    attempts: int = 5
+    lease_seconds: int = 60
+    initial_seconds: int = 5
+    max_seconds: int = 3600
+
+    def __post_init__(self):
+        if any(type(n) != int or n < 1 for n in asdict(self).values()):
+            raise ValueError("Positive integers required")
+
+
+def _ready(rows, now):
+    earlier = rows.filter(
+        record__tenant=OuterRef("record__tenant"),
+        record__stream=OuterRef("record__stream"),
+        record__revision__lt=OuterRef("record__revision"),
+    )
+    return rows.filter(
+        Q(available_at=None) | Q(available_at__lte=now), dead_at=None
+    ).filter(~Exists(earlier))
+
+
+def _claim(rows, policy):
+    while True:
+        now = timezone.now()
+        item = _ready(rows, now).select_related("record").order_by("pk").first()
+        if item is None:
+            return None
+        # Only one process can replace this exact observed state.
+        current = rows.filter(
+            pk=item.pk,
+            lease=item.lease,
+            available_at=item.available_at,
+            attempts=item.attempts,
+            dead_at=None,
+        )
+        if policy and item.attempts >= policy.attempts:
+            if current.update(dead_at=now, lease=None, available_at=None):
+                return "dead"
+            continue
+        item.lease = uuid4()
+        item.attempts += 1
+        until = now + timedelta(seconds=policy.lease_seconds if policy else 60)
+        if current.update(lease=item.lease, available_at=until, attempts=item.attempts):
+            return item
+
+
+def deliver(store, send, limit, archiving, policy):
+    if not transaction.get_autocommit(store.using) or (
+        archiving and not settings.USE_TZ
+    ):
+        raise RuntimeError("Run outside transactions and enable USE_TZ for archives")
+    if type(limit) != int or limit < 0 or not callable(send):
+        raise ValueError("Expected a nonnegative limit and callable destination")
+    stats = dict(delivered=0, retried=0, dead=0, lost=0)
+    for _ in range(limit):
+        item = _claim(store.pending, policy)
+        if item is None:
+            break
+        if item == "dead":
+            stats["dead"] += 1
+            continue
+        owned = store.pending.filter(pk=item.pk, lease=item.lease)
+        try:
+            result = send(item.record.event())
+            if archiving:
+                receipt = asdict(result)
+        except Exception:
+            now = timezone.now()
+            dead = bool(policy and item.attempts >= policy.attempts)
+            changes = dict(lease=None, last_failure_at=now, available_at=None)
+            if archiving:
+                changes["archive_failures"] = F("archive_failures") + 1
+            if dead:
+                changes["dead_at"] = now
+            elif policy:
+                wait = min(
+                    policy.max_seconds,
+                    policy.initial_seconds * 2 ** min(31, item.attempts - 1),
+                )
+                changes["available_at"] = now + timedelta(seconds=wait)
+            updated = owned.update(**changes)
+            if not policy:
+                raise
+            stats[("dead" if dead else "retried") if updated else "lost"] += 1
+            continue
+        with transaction.atomic(using=store.using):
+            deleted, _ = owned.delete()
+            if not deleted:
+                stats["lost"] += 1
+                continue
+            if archiving:
+                ArchiveReceipt.objects.using(store.using).create(
+                    record_id=item.pk, **receipt
+                )
+        stats["delivered"] += 1
+    return stats
+
+
+def metrics(using="default"):
+    rows = Pending.objects.using(using)
+    now = timezone.now()
+    return dict(
+        total=rows.count(),
+        ready=_ready(rows, now).count(),
+        dead=rows.filter(dead_at__isnull=False).count(),
+        leased=rows.filter(lease__isnull=False, available_at__gt=now).count(),
+        expired=rows.filter(lease__isnull=False, available_at__lte=now).count(),
+        delayed=rows.filter(lease=None, available_at__gt=now).count(),
+    )
+
+
+def redrive(record, using="default"):
+    return (
+        Pending.objects.using(using)
+        .filter(pk=record, dead_at__isnull=False)
+        .update(dead_at=None, attempts=0, available_at=None, lease=None)
+    )

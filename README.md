@@ -49,6 +49,8 @@ with transaction.atomic():
     store.append(Event("shop", "stock:42", 1, "delivery-1", "received", '{"delta":10}'))
 ```
 
+For concurrent delivery, use [leased workers, retries and dead letters](docs/workers.md). [Verify local event hashes](docs/recovery.md#verify-local-data-against-an-independent-checkpoint) against an independent checkpoint.
+
 Run `store.drain(send)` from a single worker outside transactions. The callback receives one event and should raise on failure. Deduplicate by tenant and event ID. A crash after sending can cause redelivery.
 
 [Optional S3 archive](docs/archive.md) verifies event bytes and retention before saving a version-specific receipt. [Audit and recover receipts](docs/archive.md#audit-and-recover-receipts) with Django management commands. Tested with RustFS in Podman and a stubbed AWS client.

@@ -165,3 +165,30 @@ class Recovery(TransactionTestCase):
             Record.objects.all().delete()
             restore(self.archive, tip["digest"], tip["version"], apply=True)
         self.assertEqual(self.store.read("shop", "stock"), self.events)
+
+    def test_verify_trusted_prefix(self):
+        from ledgerroom.django.recovery import verify_local
+
+        restore(*self.args, apply=True)
+        self.store.append(entry(3, "c"))
+        with self.settings(LEDGERROOM_ARCHIVE_FACTORY=lambda: self.archive):
+            output = StringIO()
+            call_command(
+                "ledger_checkpoint",
+                "verify",
+                digest=self.anchor["digest"],
+                object_version="exact",
+                stdout=output,
+            )
+            self.assertIn('"uncheckpointed": 1', output.getvalue())
+        Record.objects.filter(revision=1).update(body="{}")
+        with self.assertRaises(Unverified):
+            verify_local(*self.args)
+        self.assertEqual(Record.objects.count(), 3)
+
+    def test_verify_missing_tail(self):
+        from ledgerroom.django.recovery import verify_local
+
+        self.store.append(entry())
+        with self.assertRaises(Unverified):
+            verify_local(*self.args)

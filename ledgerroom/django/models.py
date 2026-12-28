@@ -20,6 +20,11 @@ class Record(models.Model):
 
 
 class Pending(models.Model):
+    lease = models.UUIDField(null=True)
+    available_at = models.DateTimeField(null=True, db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+    dead_at = models.DateTimeField(null=True)
+
     archive_failures = models.PositiveIntegerField(default=0)
     last_failure_at = models.DateTimeField(null=True)
     record = models.OneToOneField(Record, on_delete=models.PROTECT, primary_key=True)

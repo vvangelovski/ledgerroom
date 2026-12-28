@@ -1,9 +1,8 @@
 from dataclasses import asdict
-from django.db.models import F
-from django.utils import timezone
+from .delivery import deliver
 from django.db import transaction, IntegrityError
 from ledgerroom import Capabilities, Conflict, retry
-from .models import Record, Pending, ArchiveReceipt
+from .models import Record, Pending
 
 
 class DjangoStore:
@@ -45,36 +44,22 @@ class DjangoStore:
         return event
 
     def drain(self, send, limit=100):
-        """Deliver at least once. Run one worker outside business transactions."""
-        if not transaction.get_autocommit(self.using):
-            raise RuntimeError("Drain outside transactions")
-        count = 0
-        for item in self.pending.select_related("record").order_by("record_id")[:limit]:
-            send(item.record.event())
-            self.pending.filter(pk=item.pk).delete()
-            count += 1
-        return count
+        """Fail fast and leave a failed delivery immediately eligible."""
+        return deliver(self, send, limit, False, None)["delivered"]
 
     def archive(self, backend, limit=100):
-        """Use as the sole consumer of this outbox. Requires USE_TZ."""
-        from django.conf import settings
+        return deliver(self, backend.store, limit, True, None)["delivered"]
 
-        if not settings.USE_TZ or not transaction.get_autocommit(self.using):
-            raise RuntimeError("Archive outside transactions with USE_TZ enabled")
-        count = 0
-        for item in self.pending.select_related("record").order_by("record_id")[:limit]:
-            try:
-                receipt = backend.store(item.record.event())
-            except Exception:
-                self.pending.filter(pk=item.pk).update(
-                    archive_failures=F("archive_failures") + 1,
-                    last_failure_at=timezone.now(),
-                )
-                raise
-            with transaction.atomic(using=self.using):
-                ArchiveReceipt.objects.using(self.using).create(
-                    record_id=item.pk, **asdict(receipt)
-                )
-                self.pending.filter(pk=item.pk).delete()
-            count += 1
-        return count
+    def work(self, *, send=None, archive=None, limit=100, policy=None):
+        """Process up to limit attempts with leases and persistent retry state."""
+        from .delivery import RetryPolicy
+
+        if (send is None) == (archive is None):
+            raise ValueError("Choose one destination")
+        return deliver(
+            self,
+            send if archive is None else archive.store,
+            limit,
+            archive is not None,
+            policy or RetryPolicy(),
+        )

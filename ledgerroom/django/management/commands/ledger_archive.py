@@ -4,6 +4,8 @@ from dataclasses import asdict
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 from django.utils.module_loading import import_string
 from ledgerroom.django.models import Record, Pending, ArchiveReceipt
 
@@ -102,7 +104,12 @@ class Command(BaseCommand):
                 if current.event() != event:
                     raise CommandError("Event changed during verification")
                 deleted, _ = (
-                    Pending.objects.using(database).filter(record_id=record).delete()
+                    Pending.objects.using(database)
+                    .filter(
+                        Q(lease=None) | Q(available_at__lte=timezone.now()),
+                        record_id=record,
+                    )
+                    .delete()
                 )
                 if deleted != 1:
                     raise CommandError("Pending delivery changed")

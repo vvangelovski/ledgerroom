@@ -54,7 +54,7 @@ def run(phase, path):
     from ledgerroom.django.recovery import restore
     from ledgerroom.s3 import S3Archive
     from examples.stock.models import Stock
-    from examples.stock.operations import warehouse, store
+    from examples.stock.operations import warehouse
     from .service import local_client
 
     call_command("migrate", run_syncdb=True, verbosity=0)
@@ -102,7 +102,10 @@ def run(phase, path):
                 )
                 if outcome.status != Status.OK:
                     raise RuntimeError(outcome.status)
-            store.archive(archive)
+            batch = StringIO()
+            call_command("ledger_outbox", "work", stdout=batch)
+            if json.loads(batch.getvalue())["delivered"] != len(quantities):
+                raise RuntimeError("Incomplete archive batch")
             out = StringIO()
             call_command("ledger_checkpoint", "create", stdout=out, **options)
             anchor = json.loads(out.getvalue())
@@ -127,6 +130,18 @@ def run(phase, path):
             archive, anchor["digest"], anchor["version"], apply=True, project=project
         )
         call_command("ledger_archive", "audit", stdout=StringIO())
+        verified = StringIO()
+        call_command(
+            "ledger_checkpoint",
+            "verify",
+            digest=anchor["digest"],
+            object_version=anchor["version"],
+            stdout=verified,
+        )
+        if json.loads(verified.getvalue()) != dict(
+            verified=anchor["count"], uncheckpointed=0
+        ):
+            raise RuntimeError("Checkpoint mismatch")
         if Pending.objects.exists():
             raise RuntimeError("Duplicate delivery queued")
         print(
