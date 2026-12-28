@@ -7,7 +7,40 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, F
 from django.utils import timezone
-from .models import Pending, ArchiveReceipt
+from .models import Pending, ArchiveReceipt, DestinationPause
+
+
+class DestinationUnavailable(Exception):
+    """A shared destination is offline. Preserve each event's retry budget."""
+
+
+def _unavailable(exc, archiving):
+    if isinstance(exc, (DestinationUnavailable, ConnectionError, TimeoutError)):
+        return True
+    if archiving:
+        try:
+            from botocore.exceptions import ClientError, BotoCoreError
+        except ImportError:
+            return False
+        if isinstance(exc, BotoCoreError):
+            return True
+        if isinstance(exc, ClientError):
+            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0)
+            return (
+                status in (401, 403, 429)
+                or status >= 500
+                or exc.response["Error"]["Code"]
+                in ("SlowDown", "NoSuchBucket", "ExpiredToken")
+            )
+    return False
+
+
+def _paused(using, destination):
+    return (
+        DestinationPause.objects.using(using)
+        .filter(destination=destination, until__gt=timezone.now())
+        .exists()
+    )
 
 
 @dataclass(frozen=True)
@@ -16,6 +49,7 @@ class RetryPolicy:
     lease_seconds: int = 60
     initial_seconds: int = 5
     max_seconds: int = 3600
+    pause_seconds: int = 60
 
     def __post_init__(self):
         if any(type(n) != int or n < 1 for n in asdict(self).values()):
@@ -58,7 +92,7 @@ def _claim(rows, policy):
             return item
 
 
-def deliver(store, send, limit, archiving, policy):
+def deliver(store, send, limit, archiving, policy, stopped=None):
     if not transaction.get_autocommit(store.using) or (
         archiving and not settings.USE_TZ
     ):
@@ -66,7 +100,15 @@ def deliver(store, send, limit, archiving, policy):
     if type(limit) != int or limit < 0 or not callable(send):
         raise ValueError("Expected a nonnegative limit and callable destination")
     stats = dict(delivered=0, retried=0, dead=0, lost=0)
+    destination = "archive" if archiving else "send"
     for _ in range(limit):
+        if stopped and stopped():
+            break
+        if _paused(store.using, destination):
+            if policy is None:
+                raise DestinationUnavailable("Destination is paused")
+            stats["paused"] = 1
+            break
         item = _claim(store.pending, policy)
         if item is None:
             break
@@ -78,8 +120,26 @@ def deliver(store, send, limit, archiving, policy):
             result = send(item.record.event())
             if archiving:
                 receipt = asdict(result)
-        except Exception:
+        except Exception as exc:
             now = timezone.now()
+            if policy and _unavailable(exc, archiving):
+                with transaction.atomic(using=store.using):
+                    if owned.update(
+                        lease=None,
+                        available_at=None,
+                        attempts=F("attempts") - 1,
+                        last_failure_at=now,
+                    ):
+                        DestinationPause.objects.using(store.using).update_or_create(
+                            destination=destination,
+                            defaults={
+                                "until": now + timedelta(seconds=policy.pause_seconds)
+                            },
+                        )
+                        stats["paused"] = 1
+                    else:
+                        stats["lost"] += 1
+                break
             dead = bool(policy and item.attempts >= policy.attempts)
             changes = dict(lease=None, last_failure_at=now, available_at=None)
             if archiving:

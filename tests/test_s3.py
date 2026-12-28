@@ -208,3 +208,19 @@ class ArchiveTests(TransactionTestCase):
         archive.read_version.return_value = (data, None)
         _write(archive, [{"size": 7}], None, 1)
         self.assertEqual(archive.client.put_object.call_args.kwargs["Body"], data)
+
+    def test_expired_configuration_does_not_claim(self):
+        self.archive.minimum_until = datetime.now(timezone.utc) - timedelta(days=1)
+        with self.assertRaises(Unverified):
+            self.db.work(archive=self.archive)
+        self.assertEqual(self.db.pending.get().attempts, 0)
+
+    def test_service_unavailable(self):
+        self.stub.add_client_error(
+            "put_object",
+            "ServiceUnavailable",
+            http_status_code=503,
+            expected_params=self.put,
+        )
+        self.assertEqual(self.db.work(archive=self.archive)["paused"], 1)
+        self.assertEqual(self.db.pending.get().attempts, 0)

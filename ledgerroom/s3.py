@@ -37,9 +37,14 @@ class S3Archive:
         self.bucket = bucket
         self.minimum_until = minimum_until
 
-    def store(self, event: Event) -> Receipt:
+    def preflight(self):
+        if not self.bucket:
+            raise Unverified("Configure a bucket")
         if self.minimum_until <= datetime.now(timezone.utc):
             raise Unverified("Configure a future retention deadline")
+
+    def store(self, event: Event) -> Receipt:
+        self.preflight()
         try:
             result = self.client.put_object(
                 Bucket=self.bucket,

@@ -48,18 +48,23 @@ class DjangoStore:
         return deliver(self, send, limit, False, None)["delivered"]
 
     def archive(self, backend, limit=100):
+        if hasattr(backend, "preflight"):
+            backend.preflight()
         return deliver(self, backend.store, limit, True, None)["delivered"]
 
-    def work(self, *, send=None, archive=None, limit=100, policy=None):
+    def work(self, *, send=None, archive=None, limit=100, policy=None, stopped=None):
         """Process up to limit attempts with leases and persistent retry state."""
         from .delivery import RetryPolicy
 
         if (send is None) == (archive is None):
             raise ValueError("Choose one destination")
+        if hasattr(archive, "preflight"):
+            archive.preflight()
         return deliver(
             self,
             send if archive is None else archive.store,
             limit,
             archive is not None,
             policy or RetryPolicy(),
+            stopped,
         )

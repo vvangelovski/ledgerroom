@@ -109,3 +109,50 @@ class Delivery(TransactionTestCase):
         self.expire()
         self.assertEqual(self.db.work(send=sent.append)["delivered"], 1)
         self.assertEqual(sent, [entry(), entry()])
+
+    def test_outage_preserves_budget_and_pauses_other_workers(self):
+        def offline(event):
+            raise ConnectionError
+
+        self.db.append(entry(tenant="other"))
+        self.assertEqual(
+            self.db.work(send=offline, policy=RetryPolicy(attempts=1))["paused"], 1
+        )
+        self.assertFalse(self.db.pending.exclude(attempts=0).exists())
+        sent = []
+        self.assertEqual(DjangoStore().work(send=sent.append)["paused"], 1)
+        with patch(
+            "ledgerroom.django.delivery.timezone.now",
+            return_value=timezone.now() + timedelta(seconds=61),
+        ):
+            self.assertEqual(self.db.work(send=sent.append)["delivered"], 2)
+
+    def test_bulk_atomic(self):
+        self.db.append(entry(tenant="other"))
+
+        def fail(event):
+            raise ValueError
+
+        self.db.work(send=fail, policy=RetryPolicy(attempts=1))
+        ids = list(self.db.pending.values_list("pk", flat=True))
+        with self.assertRaises(CommandError):
+            self.cmd("redrive", record=ids + [max(ids) + 1], apply=True)
+        self.assertEqual(metrics()["dead"], 2)
+        self.assertEqual(
+            self.cmd("redrive", record=ids, apply=True)["status"], "queued"
+        )
+        self.assertEqual(metrics()["ready"], 2)
+
+    def test_stop_after_ack(self):
+        import signal
+
+        self.db.append(entry(tenant="other"))
+        previous = signal.getsignal(signal.SIGTERM)
+
+        def stop(event):
+            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+
+        with self.settings(LEDGERROOM_SEND=stop):
+            self.assertEqual(self.cmd("work")["delivered"], 1)
+        self.assertEqual(signal.getsignal(signal.SIGTERM), previous)
+        self.assertEqual(metrics()["ready"], 1)

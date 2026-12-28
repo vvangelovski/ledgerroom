@@ -36,3 +36,8 @@ class ArchiveReceipt(models.Model):
     key = models.TextField()
     version = models.TextField()
     retain_until = models.DateTimeField()
+
+
+class DestinationPause(models.Model):
+    destination = models.CharField(max_length=16, primary_key=True)
+    until = models.DateTimeField()

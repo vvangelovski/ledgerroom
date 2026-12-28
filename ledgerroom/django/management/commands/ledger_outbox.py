@@ -1,9 +1,25 @@
 import json
+from contextlib import contextmanager
+import signal
+import threading
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils.module_loading import import_string
 from ledgerroom.django.delivery import metrics, redrive, RetryPolicy
 from ledgerroom.django.store import DjangoStore
+
+
+@contextmanager
+def _shutdown():
+    stop = threading.Event()
+    if threading.current_thread() != threading.main_thread():
+        yield stop.is_set
+        return
+    previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    try:
+        yield stop.is_set
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 class Command(BaseCommand):
@@ -12,7 +28,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("action", choices=["stats", "dead", "redrive", "work"])
         parser.add_argument("--database", default="default")
-        parser.add_argument("--record", type=int)
+        parser.add_argument("--record", type=int, action="append")
         parser.add_argument("--limit", type=int)
         parser.add_argument("--apply", action="store_true")
 
@@ -41,13 +57,23 @@ class Command(BaseCommand):
         elif action == "redrive":
             if not record:
                 raise CommandError("Supply --record")
-            if apply:
-                found = redrive(record, database)
+            from django.db import transaction
+
+            ids = sorted(set(record if isinstance(record, list) else [record]))
+            with transaction.atomic(using=database):
+                for pk in ids:
+                    found = (
+                        redrive(pk, database)
+                        if apply
+                        else store.pending.filter(pk=pk, dead_at__isnull=False).exists()
+                    )
+                    if not found:
+                        raise CommandError("Expected only dead letters")
+            result = dict(status="queued" if apply else "eligible")
+            if len(ids) == 1:
+                result["record"] = ids[0]
             else:
-                found = store.pending.filter(pk=record, dead_at__isnull=False).exists()
-            if not found:
-                raise CommandError("Expected a dead letter")
-            result = dict(record=record, status="queued" if apply else "eligible")
+                result["records"] = ids
         else:
             factory = getattr(settings, "LEDGERROOM_ARCHIVE_FACTORY", None)
             send = getattr(settings, "LEDGERROOM_SEND", None)
@@ -60,10 +86,12 @@ class Command(BaseCommand):
             if isinstance(send, str):
                 send = import_string(send)
             policy = RetryPolicy(**getattr(settings, "LEDGERROOM_RETRY", {}))
-            result = store.work(
-                send=send,
-                archive=factory() if factory else None,
-                policy=policy,
-                limit=limit or 100,
-            )
+            with _shutdown() as stopped:
+                result = store.work(
+                    stopped=stopped,
+                    send=send,
+                    archive=factory() if factory else None,
+                    policy=policy,
+                    limit=limit or 100,
+                )
         self.stdout.write(json.dumps(result, sort_keys=True))

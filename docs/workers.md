@@ -48,3 +48,9 @@ python manage.py ledger_outbox redrive --record 42 --apply
 ```
 
 The first command only checks eligibility. The second resets the attempt budget for that row and preserves archive failure history. The next poll can claim it.
+
+## Outages and shutdown
+
+Migration 0006 stores a pause per database and destination. With work(), raise DestinationUnavailable from ledgerroom.django.delivery for a shared outage. ConnectionError, TimeoutError and selected archive transport failures (including HTTP 503) also pause that destination. The worker releases its claim, refunds the attempt and returns paused=1. Workers already in flight can finish. Poll again after LEDGERROOM_RETRY's pause_seconds (default 60). Other errors follow normal per-event backoff. Expired S3 minimum deadlines fail preflight before the first claim.
+
+Repeat --record to redrive a bounded list of dead letters atomically. The command handles SIGTERM on the main thread by finishing the active delivery and stopping before the next claim. Allow time for the callback to finish. A forced kill still relies on lease expiry.
