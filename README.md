@@ -1,0 +1,54 @@
+<img src="docs/images/logo.svg" alt="Ledgerroom logo" width="80" height="80">
+
+# Ledgerroom
+
+Keep a history of business events in Python. Replay a stream to rebuild state, or use Django to save events alongside your application data and queue them for delivery.
+
+**Early prototype.** The API may change. Install from this checkout with Python 3.10+.
+
+## Try a stream
+
+Run `python -m pip install -e .` and try this example.
+
+```python
+import json
+from ledgerroom import Event, MemoryStore
+
+store = MemoryStore()
+received = Event("shop", "stock:42", 1, "delivery-1", "received", '{"delta":10}')
+store.append(received)
+store.append(received)  # safe retry
+store.append(Event("shop", "stock:42", 2, "sale-1", "sold", '{"delta":-3}'))
+
+balance = sum(json.loads(e.body)["delta"] for e in store.read("shop", "stock:42"))
+assert balance == 7
+```
+
+Revisions start at 1. Submit the next revision you expect. A stale or skipped revision raises `Conflict`. Reusing a tenant's event ID for different content raises `Collision`.
+
+## Save events with Django
+
+Install with `python -m pip install -e '.[django]'`, add `"ledgerroom.django"` to `INSTALLED_APPS` and run `python manage.py migrate`.
+
+```python
+from django.db import transaction
+from ledgerroom import Event
+from ledgerroom.django.store import DjangoStore
+
+store = DjangoStore()
+with transaction.atomic():
+    # Save your business change here on the same database connection.
+    store.append(Event("shop", "stock:42", 1, "delivery-1", "received", '{"delta":10}'))
+```
+
+Run `store.drain(send)` from a single worker outside transactions. The callback receives one event and should raise on failure. Deduplicate by tenant and event ID. A crash after sending can cause redelivery.
+
+[Design decisions and limits](docs/design.md) · [Roomkit](https://github.com/vvangelovski/django-roomkit)
+
+## Local checks
+
+```sh
+python -S -m unittest tests.test_core
+python -m django test --settings=tests.settings
+python -m django makemigrations --check --dry-run --settings=tests.settings
+```
