@@ -26,6 +26,10 @@ assert balance == 7
 
 Revisions start at 1. Submit the next revision you expect. A stale or skipped revision raises `Conflict`. Reusing a tenant's event ID for different content raises `Collision`.
 
+## Try a business operation
+
+[Run the Engineroom stock example](examples/stock/README.md) to see two duplicate requests rejected and seven units of stock reconstructed from two events. Requires Python 3.12+.
+
 ## Save events with Django
 
 Install with `python -m pip install -e '.[django]'`, add `"ledgerroom.django"` to `INSTALLED_APPS` and run `python manage.py migrate`.
