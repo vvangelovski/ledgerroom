@@ -101,3 +101,67 @@ class Recovery(TransactionTestCase):
         self.store.append(entry())
         with self.assertRaises(Unverified):
             checkpoint(self.archive)
+
+    def test_incremental_chain(self):
+        restore(*self.args, apply=True)
+        self.assertEqual(checkpoint(self.archive, base=self.anchor), self.anchor)
+        third = entry(3, "c")
+        self.store.append(third)
+        self.store.archive(self.archive)
+        self.archive.client.get_object.reset_mock()
+        tip = checkpoint(self.archive, base=self.anchor)
+        reads = [
+            call.kwargs["Key"]
+            for call in self.archive.client.get_object.call_args_list
+            if call.kwargs["Key"].startswith("ledgerroom/v1/")
+        ]
+        self.assertEqual(reads, [key_for(third)])
+        ArchiveReceipt.objects.all().delete()
+        Record.objects.all().delete()
+        args = self.archive, tip["digest"], tip["version"]
+        restore(*args, apply=True)
+        self.assertEqual(self.store.read("shop", "stock"), (*self.events, third))
+        ArchiveReceipt.objects.all().delete()
+        Record.objects.all().delete()
+        del self.objects["ledgerroom/checkpoints/v1/" + self.anchor["digest"]]
+        with self.assertRaises(KeyError):
+            restore(*args, apply=True)
+        self.empty()
+
+    def test_changed_prefix(self):
+        restore(*self.args, apply=True)
+        Record.objects.filter(revision=1).update(body="{}")
+        with self.assertRaises(Unverified):
+            checkpoint(self.archive, base=self.anchor)
+
+    def test_truncated_prefix(self):
+        restore(*self.args, apply=True)
+        ArchiveReceipt.objects.filter(record__revision=2).delete()
+        Record.objects.filter(revision=2).delete()
+        with self.assertRaises(Unverified):
+            checkpoint(self.archive, base=self.anchor)
+
+    def test_legacy_restore(self):
+        import json
+        from hashlib import sha256
+        from ledgerroom.django.recovery import PREFIX
+
+        index = json.loads(self.objects[PREFIX + self.anchor["digest"]])
+        data = json.dumps(
+            dict(schema=1, bucket=index["bucket"], entries=index["entries"])
+        ).encode()
+        digest = sha256(data).hexdigest()
+        self.objects[PREFIX + digest] = data
+        restore(self.archive, digest, "exact", apply=True)
+        self.assertEqual(self.store.read("shop", "stock"), self.events)
+
+    def test_small_pages(self):
+        from unittest.mock import patch
+
+        restore(*self.args, apply=True)
+        with patch("ledgerroom.django.recovery.PAGE", 1):
+            tip = checkpoint(self.archive)
+            ArchiveReceipt.objects.all().delete()
+            Record.objects.all().delete()
+            restore(self.archive, tip["digest"], tip["version"], apply=True)
+        self.assertEqual(self.store.read("shop", "stock"), self.events)

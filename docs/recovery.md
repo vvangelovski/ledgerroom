@@ -13,7 +13,7 @@ sh examples/archive/podman.sh drill
 
 The [drill](../examples/archive/drill.py) uses loopback RustFS and a temporary SQLite file. It accepts no existing database path through the shell script.
 
-1. Execute four Engineroom receipts across two workspaces. Archive them and write a protected checkpoint.
+1. Execute four Engineroom receipts across two workspaces. Archive them and write a base checkpoint and a linked increment.
 2. Exit the writer process and unlink its temporary database.
 3. In a fresh process, migrate an empty database, verify the checkpoint, restore the events and receipts and rebuild stock.
 4. Recheck every receipt and ensure no deliveries were queued. The parent compares fingerprints of stock, events and receipts, including both balances (north 7 and south 10). The child receives the checkpoint reference only.
@@ -43,6 +43,42 @@ The first command validates without importing. The second verifies again, refuse
 
 ## Application state and limits
 
-The CLI restores ledger history only. For transactional projection use `restore(archive, digest, version, using="recovery", apply=True, project=callback)` from `ledgerroom.django.recovery`. The callback receives ordered events and the database alias. Use that alias for every write and avoid external side effects. Exceptions roll back the import. Ledger record primary keys may change. Use tenant and event ID as durable identifiers.
+The CLI restores ledger history only. For transactional projection use `restore(archive, digest, version, using="recovery", apply=True, project=callback)` from `ledgerroom.django.recovery`. The callback receives a single-pass iterator of ordered events and the database alias. Consume it inside the callback. Previous releases passed a tuple. Use that alias for every write and avoid external side effects. Exceptions roll back the import. Ledger record primary keys may change. Use tenant and event ID as durable identifiers.
 
-The demo starts from zero, assumes fixed receiver assignments and uses explicit stock IDs. In a real application separately restore unrecorded data, permissions and sequences before allowing new writes. Events after the checkpoint, or data already missing before checkpoint creation, are outside the guarantee. This prototype holds up to 64 MiB of encoded events and an 8 MiB manifest in memory, plus Python overhead. It requires an isolated transactional target. It does not support online merging or incremental backups.
+The demo starts from zero, assumes fixed receiver assignments and uses explicit stock IDs. In a real application separately restore unrecorded data, permissions and sequences before allowing new writes. Events after the checkpoint, or data already missing before checkpoint creation, are outside the guarantee. Use an isolated transactional target. Online merging is unsupported.
+
+## Incremental checkpoints
+
+Use the digest and version from a previously trusted checkpoint in the same bucket. Pause writers and drain deliveries as for a full checkpoint.
+
+```sh
+python manage.py ledger_checkpoint create --base-digest DIGEST --base-version VERSION
+```
+
+The Python equivalent is `checkpoint(archive, base=previous_result)`. Keep the returned digest and version independently. Restore from those values with the same command used for a full checkpoint. A no-change run returns the prior reference.
+
+Each new manifest page links to its parent's exact version and digest. Pages cover up to 500 new events each. The reader also accepts the original single-manifest format. The writer walks all prior pages and compares their entries to the local database in primary-key order, including receipt versions and deadlines. Changed or truncated prefixes fail. Only appended event bodies are fetched from storage during incremental creation. A successful increment does not prove older event objects remain available. Keep auditing and scheduling full restore drills.
+
+Keep every parent version and every event version available and protected for the full recovery window. Adding a page does not extend earlier retention. A missing parent invalidates dependent checkpoints. Create a periodic full checkpoint without base flags to start a new manifest chain. This still references existing event versions. Failed creates can leave unreferenced, locked pages in storage.
+
+## Resource requirements
+
+Recovery verifies the manifest chain and streams events into a private temporary SQLite database before importing in batches in one target transaction. It uses the system temporary directory. Use a protected volume with space for plaintext event bodies, metadata, indexes and journals. Normal exit removes temporary files. Account for crash cleanup and target transaction logs. Even dry runs need staging space.
+
+Limits are 8 MiB per manifest page and 64 MiB per encoded event. A restore batch ends at 500 rows or after reaching 4 MiB of body text, whichever occurs first. One large event can exceed the batch threshold. Checkpoint creation reads up to 500 local rows at a time. Projection memory depends on your callback. The stock example retains one balance per stream.
+
+## Reproduce the local benchmark
+
+Run `python -m examples.archive.benchmark --events 100000` from the checkout with Django and the s3 extra installed. The [benchmark](../examples/archive/benchmark.py) builds a disposable SQLite source and a separate empty SQLite target. A local SQLite blob table simulates versioned object responses. No credentials or cloud services are used.
+
+One macOS run with Python 3.12 and Django 5.2 produced the following results. The workload used 100 streams and a 640-character text field per event. After seeding 90,000 records and adding 10,000, both checkpoint methods processed the same source.
+
+| Phase | Elapsed seconds | Time in object fixture SQL, seconds | Event body reads |
+| --- | ---: | ---: | ---: |
+| Initial 90,000 | 4.952 | 0.809 | 90,000 |
+| Incremental | 3.409 | 0.095 | 10,000 |
+| Full 100,000 | 5.418 | 0.921 | 100,000 |
+| Dry run | 4.424 | 1.413 | 100,000 |
+| Restore including verification | 9.381 | 2.061 | 100,000 |
+
+All 100,000 records and receipts matched row for row after restore. Peak RSS across the entire process was 220.1 MiB. Object SQL time is included in elapsed time. Event read counts exclude manifest traffic. The incremental run read 180 prior pages and wrote and checked 20 new pages. The full run wrote and checked 200 pages. The fixture deduplicates identical keys. Seeding uses bulk inserts, so these numbers do not measure application write throughput. The elapsed times include no network latency and should not be used as S3 recovery estimates. Run the separate RustFS drill to exercise Object Lock and versioned reads.

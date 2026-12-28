@@ -32,7 +32,7 @@ Revisions start at 1. Submit the next revision you expect. A stale or skipped re
 
 [Inspect the same stock history in Backroom](examples/history/README.md). Open a revision to reconstruct the balance and see which archive attempts failed. The example includes disposable Podman tests for PostgreSQL and MySQL.
 
-[Run a database-loss drill](docs/recovery.md). Archive four receipts, remove a disposable database and rebuild both workspaces from a protected checkpoint.
+[Run a database-loss drill](docs/recovery.md). Archive four receipts, remove a disposable database and rebuild both workspaces from linked checkpoints. See the [100,000-event benchmark](docs/recovery.md#reproduce-the-local-benchmark).
 
 ## Save events with Django
 

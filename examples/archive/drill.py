@@ -8,21 +8,27 @@ from io import StringIO
 
 
 def project(events, using):
-    from examples.stock.operations import replay
     from examples.stock.models import Stock
 
-    streams = {}
+    balances = {}
     for event in events:
-        streams.setdefault((event.tenant, event.stream), []).append(event)
-    for (workspace, stream), history in streams.items():
-        if not stream.startswith("stock:"):
-            raise ValueError("Unknown stream")
+        if not event.stream.startswith("stock:") or event.kind != "stock.received.v1":
+            raise ValueError("Unknown stock event")
+        key = (event.tenant, event.stream)
+        previous = balances.get(key, (0, 0, None))
+        body = json.loads(event.body)
+        balances[key] = (
+            previous[0] + body["quantity"],
+            event.revision,
+            body["receiver"],
+        )
+    for (workspace, stream), (quantity, revision, receiver) in balances.items():
         Stock.objects.using(using).create(
             pk=int(stream[6:]),
             workspace=workspace,
-            quantity=replay(history),
-            revision=len(history),
-            receiver=json.loads(history[-1].body)["receiver"],
+            quantity=quantity,
+            revision=revision,
+            receiver=receiver,
         )
 
 
@@ -77,6 +83,7 @@ def run(phase, path):
                 "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": 2}},
             },
         )
+        options = {}
         for workspace, quantities in [("north", [4, 3]), ("south", [8, 2])]:
             item = Stock.objects.create(workspace=workspace, receiver="alice")
             for i, qty in enumerate(quantities):
@@ -95,9 +102,11 @@ def run(phase, path):
                 )
                 if outcome.status != Status.OK:
                     raise RuntimeError(outcome.status)
-        store.archive(archive)
-        out = StringIO()
-        call_command("ledger_checkpoint", "create", stdout=out)
+            store.archive(archive)
+            out = StringIO()
+            call_command("ledger_checkpoint", "create", stdout=out, **options)
+            anchor = json.loads(out.getvalue())
+            options = dict(base_digest=anchor["digest"], base_version=anchor["version"])
         print(
             json.dumps(
                 dict(anchor=json.loads(out.getvalue()), fingerprint=fingerprint())

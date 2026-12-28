@@ -12,9 +12,20 @@ class Command(BaseCommand):
         parser.add_argument("--database", default="default")
         parser.add_argument("--digest")
         parser.add_argument("--object-version")
+        parser.add_argument("--base-digest")
+        parser.add_argument("--base-version")
         parser.add_argument("--apply", action="store_true")
 
     def handle(self, action, database, digest, object_version, apply, **options):
+        base = None
+        if options["base_digest"] or options["base_version"]:
+            if action != "create" or not (
+                options["base_digest"] and options["base_version"]
+            ):
+                raise CommandError(
+                    "Use --base-digest and --base-version together on create"
+                )
+            base = dict(digest=options["base_digest"], version=options["base_version"])
         factory = getattr(settings, "LEDGERROOM_ARCHIVE_FACTORY", None)
         if not factory or not settings.USE_TZ:
             raise CommandError("Configure LEDGERROOM_ARCHIVE_FACTORY and USE_TZ")
@@ -29,7 +40,7 @@ class Command(BaseCommand):
                 import_string(factory) if isinstance(factory, str) else factory
             )()
             if action == "create":
-                result = checkpoint(archive, database)
+                result = checkpoint(archive, database, base=base)
             else:
                 count = restore(
                     archive, digest, object_version, using=database, apply=apply
