@@ -3,6 +3,7 @@ from django.urls import path
 from backroom import site_urls
 from ledgerroom.django.models import Record
 from examples.stock.operations import replay
+from examples.stock.schemas import receipts
 
 
 class HistorySite(admin.AdminSite):
@@ -39,7 +40,7 @@ class History(admin.ModelAdmin):
         return (
             super()
             .get_queryset(request)
-            .filter(stream__startswith="stock:", kind="stock.received.v1")
+            .filter(stream__startswith="stock:", kind__in=receipts.kinds)
         )
 
     def has_add_permission(self, request):

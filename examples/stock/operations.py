@@ -2,6 +2,8 @@
 
 import json
 from django import forms
+from django.conf import settings
+from .schemas import receipts, V1, V2
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import F
@@ -48,14 +50,18 @@ def receive(ctx, item, *, delivery_id, quantity):
     ).update(quantity=F("quantity") + quantity, revision=F("revision") + 1)
     if not changed:
         raise StaleReceipt
+    legacy = getattr(settings, "STOCK_WRITE_V1", False)
     event = Event(
         ctx.workspace,
         f"stock:{item.pk}",
         item.revision + 1,
         f"delivery:{delivery_id}",
-        "stock.received.v1",
-        json.dumps({"quantity": quantity, "receiver": ctx.actor.key}),
+        V1 if legacy else V2,
+        json.dumps(
+            {("quantity" if legacy else "units"): quantity, "receiver": ctx.actor.key}
+        ),
     )
+    receipts.decode(event)
     try:
         return store.append(event)
     except (Conflict, Collision) as exc:
@@ -94,8 +100,8 @@ warehouse = engine.expose(
 
 def replay(events):
     balance = 0
-    for expected, event in enumerate(events, 1):
-        if event.kind != "stock.received.v1" or event.revision != expected:
+    for expected, event in enumerate(receipts.replay(events), 1):
+        if event.source.revision != expected:
             raise ValueError("Unexpected event or revision")
-        balance += json.loads(event.body)["quantity"]
+        balance += event.payload["units"]
     return balance

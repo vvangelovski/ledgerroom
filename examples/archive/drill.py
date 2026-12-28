@@ -10,15 +10,17 @@ from io import StringIO
 def project(events, using):
     from examples.stock.models import Stock
 
+    from examples.stock.schemas import receipts
+
     balances = {}
     for event in events:
-        if not event.stream.startswith("stock:") or event.kind != "stock.received.v1":
+        if not event.stream.startswith("stock:"):
             raise ValueError("Unknown stock event")
         key = (event.tenant, event.stream)
         previous = balances.get(key, (0, 0, None))
-        body = json.loads(event.body)
+        body = receipts.decode(event).payload
         balances[key] = (
-            previous[0] + body["quantity"],
+            previous[0] + body["units"],
             event.revision,
             body["receiver"],
         )
@@ -87,6 +89,7 @@ def run(phase, path):
         for workspace, quantities in [("north", [4, 3]), ("south", [8, 2])]:
             item = Stock.objects.create(workspace=workspace, receiver="alice")
             for i, qty in enumerate(quantities):
+                settings.STOCK_WRITE_V1 = i == 0
                 context = CallContext(
                     actor=ActorRef("user", "warehouse", "alice"),
                     workspace=workspace,
@@ -130,6 +133,13 @@ def run(phase, path):
             archive, anchor["digest"], anchor["version"], apply=True, project=project
         )
         call_command("ledger_archive", "audit", stdout=StringIO())
+        settings.LEDGERROOM_SCHEMAS = "examples.stock.schemas.receipts"
+        call_command("ledger_schemas", stdout=StringIO())
+        if (
+            Record.objects.filter(kind="stock.received.v1").count() != 2
+            or Record.objects.filter(kind="stock.received.v2").count() != 2
+        ):
+            raise RuntimeError("Original event formats changed")
         verified = StringIO()
         call_command(
             "ledger_checkpoint",

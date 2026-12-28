@@ -34,6 +34,8 @@ Revisions start at 1. Submit the next revision you expect. A stale or skipped re
 
 [Run a database-loss drill](docs/recovery.md). Archive four receipts, remove a disposable database and rebuild both workspaces from linked checkpoints. See the [100,000-event benchmark](docs/recovery.md#reproduce-the-local-benchmark).
 
+[Read old events with new application code](docs/schemas.md). Replay mixed versions without rewriting archived events, and check a candidate reader against existing history before rollout.
+
 ## Save events with Django
 
 Install with `python -m pip install -e '.[django]'`, add `"ledgerroom.django"` to `INSTALLED_APPS` and run `python manage.py migrate`.
@@ -60,7 +62,7 @@ Run `store.drain(send)` from a single worker outside transactions. The callback 
 ## Local checks
 
 ```sh
-python -S -m unittest tests.test_core
+python -S -m unittest tests.test_core tests.test_schema
 python -m django test --settings=tests.settings
 python -m django makemigrations --check --dry-run --settings=tests.settings
 ```

@@ -42,3 +42,12 @@ class Viewer(TransactionTestCase):
         self.assertEqual(Record.objects.count(), 2)
         self.first.refresh_from_db()
         self.assertNotEqual(self.first.body, "{}")
+
+    def test_mixed_history(self):
+        Record.objects.filter(pk=self.first.pk).update(
+            kind="stock.received.v1", body='{"quantity":4,"receiver":"alice"}'
+        )
+        self.assertContains(self.client.get(self.detail), "stock.received.v1")
+        page = self.client.get(f"{self.url}{self.last.pk}/change/")
+        self.assertContains(page, "stock.received.v2")
+        self.assertRegex(page.content.decode(), r">\s*7\s*<")

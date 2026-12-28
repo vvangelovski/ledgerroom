@@ -107,3 +107,29 @@ class StockTests(TransactionTestCase):
         self.assertEqual(replay(store.read("north", f"stock:{north.pk}")), 4)
         self.assertEqual(replay(store.read("south", f"stock:{self.item.pk}")), 8)
         self.assertFalse(store.read("north", f"stock:{self.item.pk}"))
+
+    def test_rolling_upgrade(self):
+        from io import StringIO
+        from django.core.management import call_command, CommandError
+        from ledgerroom.django.models import Record
+
+        with self.settings(STOCK_WRITE_V1=True):
+            self.assertEqual(self.execute(), Status.OK)
+        self.assertEqual(self.execute(1, 3, delivery=str(uuid4())), Status.OK)
+        events = self.check_state(7, 2)
+        self.assertEqual(
+            [e.kind for e in events], ["stock.received.v1", "stock.received.v2"]
+        )
+        self.assertEqual(events[0].body, '{"quantity":4,"receiver":"alice"}')
+        self.assertEqual(events[1].body, '{"receiver":"alice","units":3}')
+        with self.settings(LEDGERROOM_SCHEMAS="examples.stock.schemas.receipts"):
+            out = StringIO()
+            call_command("ledger_schemas", stdout=out)
+            self.assertIn('"failed": 0', out.getvalue())
+            self.assertEqual(self.check_state(7, 2), events)
+            Record.objects.filter(revision=2).update(kind="stock.received.v9")
+            out = StringIO()
+            with self.assertRaises(CommandError):
+                call_command("ledger_schemas", stdout=out)
+            self.assertIn('"failed": 1', out.getvalue())
+            self.assertNotIn("alice", out.getvalue())

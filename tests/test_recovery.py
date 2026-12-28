@@ -192,3 +192,15 @@ class Recovery(TransactionTestCase):
         self.store.append(entry())
         with self.assertRaises(Unverified):
             verify_local(*self.args)
+
+    def test_incompatible_reader_aborts_import(self):
+        from ledgerroom.schema import Family, Registry, SchemaError
+
+        registry = Registry(Family("unknown.v2", lambda payload: None))
+
+        def project(events, using):
+            list(registry.replay(events))
+
+        with self.assertRaises(SchemaError):
+            restore(*self.args, apply=True, project=project)
+        self.empty()
