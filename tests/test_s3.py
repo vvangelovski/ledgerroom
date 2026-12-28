@@ -101,3 +101,94 @@ class ArchiveTests(TransactionTestCase):
                 self.db.archive(self.archive)
         self.assertTrue(self.db.pending.exists())
         self.assertFalse(ArchiveReceipt.objects.exists())
+
+    def test_audit_reports_pending_and_untracked_without_writes(self):
+        from django.core.management import call_command, CommandError
+        from io import StringIO
+
+        with self.settings(LEDGERROOM_ARCHIVE_FACTORY=lambda: self.archive):
+            for state in ("pending", "untracked"):
+                output = StringIO()
+                with self.assertRaises(CommandError):
+                    call_command("ledger_archive", "audit", stdout=output)
+                self.assertIn('"status": "' + state + '"', output.getvalue())
+                if state == "pending":
+                    self.assertEqual(self.db.pending.count(), 1)
+                    self.db.drain(lambda e: None)
+        self.assertFalse(ArchiveReceipt.objects.exists())
+
+    def test_recovery_mismatch_keeps_pending(self):
+        from django.core.management import call_command, CommandError
+
+        self.readback(Body=BytesIO(b"wrong"))
+        with self.settings(
+            LEDGERROOM_ARCHIVE_FACTORY=lambda: self.archive
+        ), self.assertRaises(CommandError):
+            call_command(
+                "ledger_archive",
+                "recover",
+                record=self.db.pending.get().pk,
+                object_version="v1",
+                apply=True,
+            )
+        self.assertTrue(self.db.pending.exists())
+        self.assertFalse(ArchiveReceipt.objects.exists())
+
+    def test_recovery_rechecks_local_event(self):
+        from django.core.management import call_command, CommandError
+        from unittest.mock import Mock
+
+        backend = Mock()
+
+        def inspect(event, version):
+            self.db.records.update(body='{"qty":0}')
+            return Receipt("example", key_for(event), version, self.until)
+
+        backend.inspect.side_effect = inspect
+        with self.settings(
+            LEDGERROOM_ARCHIVE_FACTORY=lambda: backend
+        ), self.assertRaises(CommandError):
+            call_command(
+                "ledger_archive",
+                "recover",
+                record=self.db.pending.get().pk,
+                object_version="v1",
+                apply=True,
+            )
+        self.assertTrue(self.db.pending.exists())
+        self.assertFalse(ArchiveReceipt.objects.exists())
+
+    def test_audit_detects_changed_content(self):
+        from django.core.management import call_command, CommandError
+        from io import StringIO
+
+        self.stub.add_response("put_object", {"VersionId": "v1"}, self.put)
+        self.readback()
+        self.db.archive(self.archive)
+        self.db.records.update(body='{"qty":0}')
+        self.readback()
+        output = StringIO()
+        with self.settings(
+            LEDGERROOM_ARCHIVE_FACTORY=lambda: self.archive
+        ), self.assertRaises(CommandError):
+            call_command("ledger_archive", "audit", stdout=output)
+        self.assertIn("unverified", output.getvalue())
+        self.assertNotIn("qty", output.getvalue())
+        self.assertTrue(ArchiveReceipt.objects.exists())
+
+    def test_head_must_match_get_version(self):
+        args = dict(self.args, VersionId="v1")
+        self.stub.add_response(
+            "get_object", dict(Body=BytesIO(envelope(entry())), VersionId="v1"), args
+        )
+        self.stub.add_response(
+            "head_object",
+            dict(
+                VersionId="v2",
+                ObjectLockMode="COMPLIANCE",
+                ObjectLockRetainUntilDate=self.until,
+            ),
+            args,
+        )
+        with self.assertRaises(Unverified):
+            self.archive.inspect(entry(), "v1")

@@ -63,6 +63,12 @@ class S3Archive:
             raise Unverified("Missing version")
         return self._check(event, version)
 
+    def inspect(self, event: Event, version: str) -> Receipt:
+        """Read a specific existing version without writing to the archive."""
+        if not version or version == "null":
+            raise Unverified("Expected an exact version")
+        return self._check(event, version)
+
     def verify(self, event: Event, receipt: Receipt) -> Receipt:
         if (
             (receipt.bucket, receipt.key) != (self.bucket, key_for(event))
@@ -87,6 +93,16 @@ class S3Archive:
         actual = response.get("VersionId")
         if not actual or actual == "null" or (version and actual != version):
             raise Unverified("Version mismatch")
+        # Some compatible services only expose lock headers on HEAD.
+        if (
+            "ObjectLockMode" not in response
+            or "ObjectLockRetainUntilDate" not in response
+        ):
+            response = self.client.head_object(
+                Bucket=self.bucket, Key=args["Key"], VersionId=actual
+            )
+            if response.get("VersionId") != actual:
+                raise Unverified("Retention version mismatch")
         until = response.get("ObjectLockRetainUntilDate")
         if (
             response.get("ObjectLockMode") != "COMPLIANCE"
