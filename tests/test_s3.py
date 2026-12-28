@@ -192,3 +192,16 @@ class ArchiveTests(TransactionTestCase):
         )
         with self.assertRaises(Unverified):
             self.archive.inspect(entry(), "v1")
+
+    def test_archive_format(self):
+        from pathlib import Path
+        from unittest.mock import Mock
+        from ledgerroom.django.recovery import _write
+
+        golden = Path(__file__).with_name("golden")
+        self.assertEqual(key_for(entry()), (golden / "key.txt").read_text())
+        archive = Mock(bucket="example")
+        data = (golden / "manifest.json").read_bytes()
+        archive.read_version.return_value = (data, None)
+        _write(archive, [{"size": 7}], None, 1)
+        self.assertEqual(archive.client.put_object.call_args.kwargs["Body"], data)

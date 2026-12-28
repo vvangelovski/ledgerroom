@@ -8,6 +8,17 @@ def entry(n=1, id="a", tenant="shop"):
 
 
 class Contract:
+    def test_exact_identifiers(self):
+        for tenant in ("acme", "ACME", "ácme", "acme ", "ácme"):
+            for stream in ("stock", "STOCK", "stock "):
+                event = Event(tenant, stream, 1, stream, "receipt", "{}")
+                self.store.append(event)
+                self.assertEqual(self.store.read(tenant, stream), (event,))
+        self.assertEqual(
+            self.store.read("acme", "stock"),
+            (Event("acme", "stock", 1, "stock", "receipt", "{}"),),
+        )
+
     def test_retry(self):
         self.store.append(entry())
         self.store.append(entry(2, "b"))

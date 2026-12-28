@@ -1,6 +1,7 @@
 """Versioned, tenant-scoped event streams."""
 
 import json
+from . import wire
 from dataclasses import dataclass
 from threading import Lock
 from typing import Protocol
@@ -29,8 +30,12 @@ class Event:
                 raise ValueError("Expected a nonempty identifier up to 128 characters")
         if type(self.revision) is not int or not 1 <= self.revision < 2**63:
             raise ValueError("Expected a positive revision")
+        for value in (self.tenant, self.stream, self.event_id, self.kind):
+            value.encode("utf8")
         if type(self.body) is not str:
             raise TypeError("Pass a JSON string")
+        if len(self.body) > wire.MAX_EVENT:
+            raise ValueError("Event too large")
         object.__setattr__(
             self,
             "body",
@@ -41,6 +46,9 @@ class Event:
                 separators=(",", ":"),
             ),
         )
+
+        if len(wire.envelope(self)) > wire.MAX_EVENT:
+            raise ValueError("Event too large")
 
 
 @dataclass(frozen=True)

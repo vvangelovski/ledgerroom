@@ -10,11 +10,12 @@ from tempfile import TemporaryDirectory
 
 from django.db import transaction
 from ledgerroom import Event
+from ledgerroom.wire import decode, MAX_EVENT
 from ledgerroom.s3 import Receipt, Unverified, envelope, key_for
 from .models import Record, ArchiveReceipt, Pending
 
 MAX_INDEX = 8 * 1024 * 1024
-MAX_EVENT = 64 * 1024 * 1024
+
 PAGE = 500
 PREFIX = "ledgerroom/checkpoints/v1/"
 
@@ -161,8 +162,8 @@ def _stage(db, archive, item):
         or r.retain_until < datetime.fromisoformat(item["until"])
     ):
         raise Unverified("Event or retention mismatch")
-    e = Event(**json.loads(raw)["event"])
-    if envelope(e) != raw or key_for(e) != r.key:
+    e = decode(raw)
+    if key_for(e) != r.key:
         raise Unverified("Unexpected event envelope")
     _advance(db, e)
     try:

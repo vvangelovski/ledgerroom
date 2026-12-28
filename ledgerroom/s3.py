@@ -2,7 +2,8 @@
 
 import json
 from hashlib import sha256
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
+from .wire import envelope
 from datetime import datetime, timezone
 from contextlib import closing
 from botocore.exceptions import ClientError
@@ -19,12 +20,6 @@ class Receipt:
     key: str
     version: str
     retain_until: datetime
-
-
-def envelope(event: Event):
-    return json.dumps(
-        dict(schema=1, event=asdict(event)), sort_keys=True, separators=(",", ":")
-    ).encode()
 
 
 def key_for(event):
