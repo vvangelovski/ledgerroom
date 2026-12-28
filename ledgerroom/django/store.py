@@ -1,7 +1,7 @@
 from dataclasses import asdict
 from django.db import transaction, IntegrityError
 from ledgerroom import Capabilities, Conflict, retry
-from .models import Record, Pending
+from .models import Record, Pending, ArchiveReceipt
 
 
 class DjangoStore:
@@ -50,5 +50,22 @@ class DjangoStore:
         for item in self.pending.select_related("record").order_by("record_id")[:limit]:
             send(item.record.event())
             self.pending.filter(pk=item.pk).delete()
+            count += 1
+        return count
+
+    def archive(self, backend, limit=100):
+        """Use as the sole consumer of this outbox. Requires USE_TZ."""
+        from django.conf import settings
+
+        if not settings.USE_TZ or not transaction.get_autocommit(self.using):
+            raise RuntimeError("Archive outside transactions with USE_TZ enabled")
+        count = 0
+        for item in self.pending.select_related("record").order_by("record_id")[:limit]:
+            receipt = backend.store(item.record.event())
+            with transaction.atomic(using=self.using):
+                ArchiveReceipt.objects.using(self.using).create(
+                    record_id=item.pk, **asdict(receipt)
+                )
+                self.pending.filter(pk=item.pk).delete()
             count += 1
         return count

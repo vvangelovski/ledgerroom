@@ -12,4 +12,4 @@ Each Django append creates a pending row in the same transaction. A worker remov
 
 ## 003 — Retention belongs to storage
 
-Both adapters report worm=False. Direct database edits can corrupt history. The durable flag identifies a persistence adapter and assumes a persistent database configuration. A future archive adapter should track the exact protected object version and verify retention before claiming protection. A pending event has no archive guarantee.
+Both adapters report worm=False. Direct database edits can corrupt history. The durable flag identifies a persistence adapter and assumes a persistent database configuration. The optional S3 archive records the exact version after checking content and retention. See [archive delivery](archive.md). A pending event has no archive guarantee.

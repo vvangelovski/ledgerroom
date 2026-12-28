@@ -21,3 +21,11 @@ class Record(models.Model):
 
 class Pending(models.Model):
     record = models.OneToOneField(Record, on_delete=models.PROTECT, primary_key=True)
+
+
+class ArchiveReceipt(models.Model):
+    record = models.OneToOneField(Record, on_delete=models.PROTECT, primary_key=True)
+    bucket = models.TextField()
+    key = models.TextField()
+    version = models.TextField()
+    retain_until = models.DateTimeField()

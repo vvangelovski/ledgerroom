@@ -43,6 +43,8 @@ with transaction.atomic():
 
 Run `store.drain(send)` from a single worker outside transactions. The callback receives one event and should raise on failure. Deduplicate by tenant and event ID. A crash after sending can cause redelivery.
 
+[Optional S3 archive](docs/archive.md) verifies event bytes and retention before saving a version-specific receipt. Tested locally with a stubbed S3 client.
+
 [Design decisions and limits](docs/design.md) · [Roomkit](https://github.com/vvangelovski/django-roomkit)
 
 ## Local checks
