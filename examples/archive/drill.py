@@ -1,0 +1,162 @@
+"""A parent removes only its own disposable database between two child processes."""
+
+import json, subprocess, sys, tempfile
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+from hashlib import sha256
+from io import StringIO
+
+
+def project(events, using):
+    from examples.stock.operations import replay
+    from examples.stock.models import Stock
+
+    streams = {}
+    for event in events:
+        streams.setdefault((event.tenant, event.stream), []).append(event)
+    for (workspace, stream), history in streams.items():
+        if not stream.startswith("stock:"):
+            raise ValueError("Unknown stream")
+        Stock.objects.using(using).create(
+            pk=int(stream[6:]),
+            workspace=workspace,
+            quantity=replay(history),
+            revision=len(history),
+            receiver=json.loads(history[-1].body)["receiver"],
+        )
+
+
+def run(phase, path):
+    from django.conf import settings
+    from examples.stock.settings import INSTALLED_APPS
+
+    settings.configure(
+        SECRET_KEY="temporary",
+        USE_TZ=True,
+        INSTALLED_APPS=INSTALLED_APPS,
+        DATABASES={
+            "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": str(path)}
+        },
+        DEFAULT_AUTO_FIELD="django.db.models.BigAutoField",
+    )
+    import django
+
+    django.setup()
+    from django.core.management import call_command
+    from engineroom import ActorRef, CallContext, Status
+    from ledgerroom.django.models import Record, ArchiveReceipt, Pending
+    from ledgerroom.django.recovery import restore
+    from ledgerroom.s3 import S3Archive
+    from examples.stock.models import Stock
+    from examples.stock.operations import warehouse, store
+    from .service import local_client
+
+    call_command("migrate", run_syncdb=True, verbosity=0)
+    client = local_client()
+    bucket = "ledgerroom-drill"
+    archive = S3Archive(
+        client, bucket, minimum_until=datetime.now(timezone.utc) + timedelta(days=1)
+    )
+    settings.LEDGERROOM_ARCHIVE_FACTORY = lambda: archive
+
+    def fingerprint():
+        tables = [
+            list(m.objects.order_by("pk").values())
+            for m in (Stock, Record, ArchiveReceipt)
+        ]
+        return sha256(
+            json.dumps(tables, sort_keys=True, default=str).encode()
+        ).hexdigest()
+
+    if phase == "seed":
+        client.create_bucket(Bucket=bucket, ObjectLockEnabledForBucket=True)
+        client.put_object_lock_configuration(
+            Bucket=bucket,
+            ObjectLockConfiguration={
+                "ObjectLockEnabled": "Enabled",
+                "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": 2}},
+            },
+        )
+        for workspace, quantities in [("north", [4, 3]), ("south", [8, 2])]:
+            item = Stock.objects.create(workspace=workspace, receiver="alice")
+            for i, qty in enumerate(quantities):
+                context = CallContext(
+                    actor=ActorRef("user", "warehouse", "alice"),
+                    workspace=workspace,
+                    correlation_id=f"{workspace}-{i}",
+                )
+                outcome = warehouse.execute(
+                    context,
+                    item.pk,
+                    operation="receive",
+                    version=1,
+                    expected_revision=str(i),
+                    data={"delivery_id": str(i), "quantity": qty},
+                )
+                if outcome.status != Status.OK:
+                    raise RuntimeError(outcome.status)
+        store.archive(archive)
+        out = StringIO()
+        call_command("ledger_checkpoint", "create", stdout=out)
+        print(
+            json.dumps(
+                dict(anchor=json.loads(out.getvalue()), fingerprint=fingerprint())
+            )
+        )
+    else:
+        anchor = json.load(sys.stdin)
+        call_command(
+            "ledger_checkpoint",
+            "restore",
+            digest=anchor["digest"],
+            object_version=anchor["version"],
+            stdout=StringIO(),
+        )
+        if Record.objects.exists():
+            raise RuntimeError("Dry run wrote data")
+        restore(
+            archive, anchor["digest"], anchor["version"], apply=True, project=project
+        )
+        call_command("ledger_archive", "audit", stdout=StringIO())
+        if Pending.objects.exists():
+            raise RuntimeError("Duplicate delivery queued")
+        print(
+            json.dumps(
+                dict(
+                    fingerprint=fingerprint(),
+                    balances=dict(Stock.objects.values_list("workspace", "quantity")),
+                    receipts=ArchiveReceipt.objects.count(),
+                )
+            )
+        )
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "stock.sqlite3"
+
+        def child(phase, anchor=None):
+            result = subprocess.run(
+                [sys.executable, "-m", "examples.archive.drill", phase, str(path)],
+                input=json.dumps(anchor),
+                text=True,
+                check=True,
+                capture_output=False,
+                stdout=subprocess.PIPE,
+            )
+            return json.loads(result.stdout)
+
+        original = child("seed")
+        path.unlink()
+        print("Removed disposable SQLite database", flush=True)
+        rebuilt = child("restore", original["anchor"])
+        if original["fingerprint"] != rebuilt["fingerprint"]:
+            raise RuntimeError("Restored data differs")
+        print("Stock, events and receipts match", rebuilt)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        main()
+    else:
+        run(sys.argv[1], Path(sys.argv[2]))

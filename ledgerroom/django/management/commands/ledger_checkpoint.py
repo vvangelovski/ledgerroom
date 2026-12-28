@@ -1,0 +1,44 @@
+import json
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.utils.module_loading import import_string
+
+
+class Command(BaseCommand):
+    help = "Create a protected checkpoint or restore into an isolated, empty database."
+
+    def add_arguments(self, parser):
+        parser.add_argument("action", choices=["create", "restore"])
+        parser.add_argument("--database", default="default")
+        parser.add_argument("--digest")
+        parser.add_argument("--object-version")
+        parser.add_argument("--apply", action="store_true")
+
+    def handle(self, action, database, digest, object_version, apply, **options):
+        factory = getattr(settings, "LEDGERROOM_ARCHIVE_FACTORY", None)
+        if not factory or not settings.USE_TZ:
+            raise CommandError("Configure LEDGERROOM_ARCHIVE_FACTORY and USE_TZ")
+        if action == "create" and (digest or object_version or apply):
+            raise CommandError("Unexpected restore options")
+        if action == "restore" and (not digest or not object_version):
+            raise CommandError("Supply --digest and --object-version")
+        try:
+            from ledgerroom.django.recovery import checkpoint, restore
+
+            archive = (
+                import_string(factory) if isinstance(factory, str) else factory
+            )()
+            if action == "create":
+                result = checkpoint(archive, database)
+            else:
+                count = restore(
+                    archive, digest, object_version, using=database, apply=apply
+                )
+                result = dict(
+                    count=count, status="restored" if apply else "verified_dry_run"
+                )
+        except Exception as error:
+            raise CommandError(
+                f"Checkpoint {action} failed ({type(error).__name__})"
+            ) from error
+        self.stdout.write(json.dumps(result))

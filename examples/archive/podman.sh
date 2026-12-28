@@ -8,3 +8,4 @@ trap 'podman stop "$id" >/dev/null' EXIT
 port=$(podman port "$id" 9000/tcp | cut -d: -f2)
 export ARCHIVE_TEST_PORT="${port:?Missing port}"
 python -m django test examples.archive.checks --settings=tests.settings
+if [ "${1:-}" = drill ]; then python -m examples.archive.drill; fi

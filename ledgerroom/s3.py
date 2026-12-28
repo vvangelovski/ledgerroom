@@ -82,14 +82,26 @@ class S3Archive:
         return checked
 
     def _check(self, event, version):
-        args = dict(Bucket=self.bucket, Key=key_for(event))
+        expected = envelope(event)
+        body, receipt = self._read(key_for(event), version, len(expected))
+        if body != expected:
+            raise Unverified("Content mismatch")
+        return receipt
+
+    def read_version(self, key, version, limit):
+        if not version or version == "null" or limit < 1:
+            raise Unverified("Expected a bounded, versioned object")
+        return self._read(key, version, limit)
+
+    def _read(self, key, version, limit):
+        args = dict(Bucket=self.bucket, Key=key)
         if version:
             args["VersionId"] = version
         response = self.client.get_object(**args)
-        expected = envelope(event)
         with closing(response["Body"]) as stream:
-            if stream.read(len(expected) + 1) != expected:
-                raise Unverified("Content mismatch")
+            body = stream.read(limit + 1)
+            if len(body) > limit:
+                raise Unverified("Object exceeds expected size")
         actual = response.get("VersionId")
         if not actual or actual == "null" or (version and actual != version):
             raise Unverified("Version mismatch")
@@ -111,4 +123,4 @@ class S3Archive:
             or until <= datetime.now(timezone.utc)
         ):
             raise Unverified("Insufficient retention")
-        return Receipt(self.bucket, args["Key"], actual, until)
+        return body, Receipt(self.bucket, key, actual, until)

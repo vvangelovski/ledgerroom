@@ -1,9 +1,7 @@
-import os, time
+from .service import local_client
 from datetime import datetime, timezone, timedelta
 from io import StringIO
-import boto3
-from botocore.config import Config
-from botocore.exceptions import ClientError, EndpointConnectionError
+from botocore.exceptions import ClientError
 from django.core.management import call_command
 from django.test import TransactionTestCase
 from ledgerroom.django.models import Pending, ArchiveReceipt
@@ -14,22 +12,7 @@ from tests.test_core import entry
 
 class LiveArchive(TransactionTestCase):
     def test_locked_version(self):
-        client = boto3.client(
-            "s3",
-            endpoint_url=f"http://127.0.0.1:{int(os.environ['ARCHIVE_TEST_PORT'])}",
-            region_name="us-east-1",
-            aws_access_key_id=os.environ["RUSTFS_ACCESS_KEY"],
-            aws_secret_access_key=os.environ["RUSTFS_SECRET_KEY"],
-            config=Config(retries={"max_attempts": 0}, proxies={}),
-        )
-        for attempt in range(60):
-            try:
-                client.list_buckets()
-                break
-            except (EndpointConnectionError, ClientError, ConnectionError):
-                if attempt == 59:
-                    raise
-                time.sleep(0.5)
+        client = local_client()
         bucket = "ledgerroom-test"
         client.create_bucket(Bucket=bucket, ObjectLockEnabledForBucket=True)
         client.put_object_lock_configuration(
