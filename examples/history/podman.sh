@@ -30,4 +30,8 @@ until ready "$1" >/dev/null 2>&1; do
   if [ "$tries" -ge 90 ]; then echo 'Database startup timed out' >&2; exit 1; fi
   sleep 1
 done
+if [ "${2:-}" = benchmark ]; then
+  python -m django test examples.history.throughput --settings=examples.history.server_settings
+  exit 0
+fi
 python -m django test tests examples.stock.checks examples.stock.races examples.history.checks --settings=examples.history.server_settings

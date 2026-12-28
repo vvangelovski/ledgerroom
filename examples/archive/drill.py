@@ -55,7 +55,7 @@ def run(phase, path):
     django.setup()
     from django.core.management import call_command
     from engineroom import ActorRef, CallContext, Status
-    from ledgerroom.django.models import Record, ArchiveReceipt, Pending
+    from ledgerroom.django.models import Record, ArchiveReceipt, Pending, SendPending
     from ledgerroom.django.recovery import restore
     from ledgerroom.s3 import S3Archive
     from examples.stock.models import Stock
@@ -69,6 +69,9 @@ def run(phase, path):
         client, bucket, minimum_until=datetime.now(timezone.utc) + timedelta(days=1)
     )
     settings.LEDGERROOM_ARCHIVE_FACTORY = lambda: archive
+    settings.LEDGERROOM_DUAL_OUTBOX = True
+    delivered = []
+    settings.LEDGERROOM_SEND = delivered.append
 
     def fingerprint():
         tables = [
@@ -109,13 +112,18 @@ def run(phase, path):
                 if outcome.status != Status.OK:
                     raise RuntimeError(outcome.status)
             batch = StringIO()
-            call_command("ledger_outbox", "work", stdout=batch)
+            call_command("ledger_outbox", "work", destination="archive", stdout=batch)
             if json.loads(batch.getvalue())["delivered"] != len(quantities):
                 raise RuntimeError("Incomplete archive batch")
             out = StringIO()
             call_command("ledger_checkpoint", "create", stdout=out, **options)
             anchor = json.loads(out.getvalue())
             options = dict(base_digest=anchor["digest"], base_version=anchor["version"])
+        if SendPending.objects.count() != 4:
+            raise RuntimeError("Archive consumed sender jobs")
+        call_command("ledger_outbox", "work", destination="send", stdout=StringIO())
+        if delivered != [r.event() for r in Record.objects.order_by("pk")]:
+            raise RuntimeError("Sender mismatch")
         print(
             json.dumps(
                 dict(anchor=json.loads(out.getvalue()), fingerprint=fingerprint())
@@ -155,7 +163,7 @@ def run(phase, path):
             verified=anchor["count"], uncheckpointed=0
         ):
             raise RuntimeError("Checkpoint mismatch")
-        if Pending.objects.exists():
+        if Pending.objects.exists() or SendPending.objects.exists():
             raise RuntimeError("Duplicate delivery queued")
         print(
             json.dumps(

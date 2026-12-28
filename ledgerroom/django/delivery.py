@@ -7,7 +7,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, F
 from django.utils import timezone
-from .models import Pending, ArchiveReceipt, DestinationPause
+from .models import SendPending, Pending, ArchiveReceipt, DestinationPause
 
 
 class DestinationUnavailable(Exception):
@@ -56,6 +56,24 @@ class RetryPolicy:
             raise ValueError("Positive integers required")
 
 
+def queue(using, destination=None):
+    dual = getattr(settings, "LEDGERROOM_DUAL_OUTBOX", False)
+    if destination not in (None, "archive", "send") or (dual and not destination):
+        raise ValueError("Specify archive or send")
+    primary = Pending.objects.using(using)
+    if dual:
+        if primary.filter(archive_only=False).exists():
+            raise RuntimeError("Drain legacy jobs before enabling dual delivery")
+        if destination == "send":
+            return SendPending.objects.using(using)
+    elif (
+        primary.filter(archive_only=True).exists()
+        or SendPending.objects.using(using).exists()
+    ):
+        raise RuntimeError("Finish both queues before disabling dual delivery")
+    return primary.filter(archive_only=dual)
+
+
 def _ready(rows, now):
     earlier = rows.filter(
         record__tenant=OuterRef("record__tenant"),
@@ -101,6 +119,7 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
         raise ValueError("Expected a nonnegative limit and callable destination")
     stats = dict(delivered=0, retried=0, dead=0, lost=0)
     destination = "archive" if archiving else "send"
+    rows = queue(store.using, destination)
     for _ in range(limit):
         if stopped and stopped():
             break
@@ -109,13 +128,13 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
                 raise DestinationUnavailable("Destination is paused")
             stats["paused"] = 1
             break
-        item = _claim(store.pending, policy)
+        item = _claim(rows, policy)
         if item is None:
             break
         if item == "dead":
             stats["dead"] += 1
             continue
-        owned = store.pending.filter(pk=item.pk, lease=item.lease)
+        owned = rows.filter(pk=item.pk, lease=item.lease)
         try:
             result = send(item.record.event())
             if archiving:
@@ -170,10 +189,13 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
     return stats
 
 
-def metrics(using="default"):
-    rows = Pending.objects.using(using)
+def metrics(using="default", destination=None):
+    rows = queue(using, destination)
     now = timezone.now()
     return dict(
+        paused=_paused(using, destination)
+        if destination
+        else any(_paused(using, d) for d in ("send", "archive")),
         total=rows.count(),
         ready=_ready(rows, now).count(),
         dead=rows.filter(dead_at__isnull=False).count(),
@@ -183,9 +205,9 @@ def metrics(using="default"):
     )
 
 
-def redrive(record, using="default"):
+def redrive(record, using="default", destination=None):
     return (
-        Pending.objects.using(using)
+        queue(using, destination)
         .filter(pk=record, dead_at__isnull=False)
         .update(dead_at=None, attempts=0, available_at=None, lease=None)
     )

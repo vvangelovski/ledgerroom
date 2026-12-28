@@ -53,6 +53,8 @@ with transaction.atomic():
     store.append(Event("shop", "stock:42", 1, "delivery-1", "received", '{"delta":10}'))
 ```
 
+The default outbox has one destination. Opt into [independent archive and sender queues](docs/workers.md#independent-archive-and-sender) when you need both.
+
 For concurrent delivery, use [leased workers, retries and dead letters](docs/workers.md). [Verify local event hashes](docs/recovery.md#verify-local-data-against-an-independent-checkpoint) against an independent checkpoint.
 
 Run `store.drain(send)` from a single worker outside transactions. The callback receives one event and should raise on failure. Deduplicate by tenant and event ID. A crash after sending can cause redelivery.

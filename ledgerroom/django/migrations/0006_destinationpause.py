@@ -4,17 +4,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('ledgerroom', '0005_exact_identifiers'),
+        ("ledgerroom", "0005_exact_identifiers"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='DestinationPause',
+            name="DestinationPause",
             fields=[
-                ('destination', models.CharField(max_length=16, primary_key=True, serialize=False)),
-                ('until', models.DateTimeField()),
+                (
+                    "destination",
+                    models.CharField(max_length=16, primary_key=True, serialize=False),
+                ),
+                ("until", models.DateTimeField()),
             ],
         ),
     ]

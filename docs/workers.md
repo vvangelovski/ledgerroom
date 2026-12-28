@@ -1,10 +1,10 @@
 # Run the outbox
 
-Stop old workers before applying migration 0004 with `python manage.py migrate`. Restart all producers and workers on the new version. Use the same destination and policy for all workers sharing a database. Each event has one pending row. Sending and archiving compete for that row.
+Stop producers and workers before applying migrations through 0007 with `python manage.py migrate`. Restart all producers and workers on the new version. Use the same mode and retry policy across each deployment. By default each event has one pending row.
 
-## Configure one destination
+## Default mode with one destination
 
-Set `LEDGERROOM_ARCHIVE_FACTORY` as described in [archive setup](archive.md) or set `LEDGERROOM_SEND` to a callable or its dotted path. A sender accepts one Event, returns after success and raises on failure. The command refuses both settings together. Archive delivery requires USE_TZ.
+Set `LEDGERROOM_ARCHIVE_FACTORY` as described in [archive setup](archive.md) or set `LEDGERROOM_SEND` to a callable or its dotted path. A sender accepts one Event, returns after success and raises on failure. In default mode the work command refuses both settings together. Archive delivery requires USE_TZ.
 
 ```python
 LEDGERROOM_SEND = "myapp.delivery.send"
@@ -54,3 +54,29 @@ The first command only checks eligibility. The second resets the attempt budget 
 Migration 0006 stores a pause per database and destination. With work(), raise DestinationUnavailable from ledgerroom.django.delivery for a shared outage. ConnectionError, TimeoutError and selected archive transport failures (including HTTP 503) also pause that destination. The worker releases its claim, refunds the attempt and returns paused=1. Workers already in flight can finish. Poll again after LEDGERROOM_RETRY's pause_seconds (default 60). Other errors follow normal per-event backoff. Expired S3 minimum deadlines fail preflight before the first claim.
 
 Repeat --record to redrive a bounded list of dead letters atomically. The command handles SIGTERM on the main thread by finishing the active delivery and stopping before the next claim. Allow time for the callback to finish. A forced kill still relies on lease expiry.
+
+## Independent archive and sender
+
+To enable both destinations, stop producers, finish all legacy jobs including dead letters, stop workers, back up and migrate. Set these values consistently on every producer and worker before restarting.
+
+```python
+LEDGERROOM_DUAL_OUTBOX = True
+LEDGERROOM_SEND = "myapp.delivery.send"
+LEDGERROOM_ARCHIVE_FACTORY = "myapp.archive.build_archive"
+```
+
+```sh
+python manage.py ledger_outbox work --destination archive
+python manage.py ledger_outbox work --destination send
+python manage.py ledger_outbox stats --destination send
+python manage.py ledger_outbox dead --destination archive
+python manage.py ledger_outbox redrive --destination archive --record 42 --apply
+```
+
+Each new append commits two jobs with the event. Schedule both workers. Each owns its own leases, ordering, dead letters and outage pauses. The Python methods select the queue by the send or archive argument. For metrics and redrive pass destination explicitly. Record IDs can appear in both queues. Never change modes while jobs remain. A mixed deployment can strand jobs. If detected, stop producers and restore the previous configuration before draining. Enabling dual mode does not backfill existing events.
+
+An archive checkpoint can complete while sender jobs are pending. It contains events and archive references only. Recovery does not recreate delivery obligations or acknowledgments. Retain separate delivery evidence and reconcile the destination after a disaster. The database-loss drill verifies that creating a checkpoint leaves sender jobs intact and that restore queues no duplicates.
+
+## Worker baseline
+
+Run `sh examples/history/podman.sh postgresql benchmark` with the example dependencies. A local PostgreSQL 16 Podman run acknowledged 500 events across 50 streams in 2.673 seconds (187 deliveries per second). One worker used a no-op callback. Setup and append time are excluded. Real network destinations add latency. Use a representative workload for capacity planning.

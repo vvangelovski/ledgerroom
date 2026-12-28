@@ -6,3 +6,5 @@
 - Freeze the six-field archive envelope and enforce its 64 MiB encoded limit at construction. Earlier oversized rows need separate handling before upgrading.
 - Declare the Python API, make the retry helper private and verify installed wheels.
 - The recovery projection takes a single-pass iterator. Existing schema 1 manifests and schema 2 pages remain readable.
+- Migration 0006 adds shared outage pauses. Workers accept repeated record IDs for atomic redrive and finish active work on SIGTERM.
+- Migration 0007 adds opt-in independent archive and sender jobs. Drain the previous mode before changing settings. Read docs/workers.md before upgrading.

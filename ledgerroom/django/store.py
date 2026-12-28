@@ -2,7 +2,8 @@ from dataclasses import asdict
 from .delivery import deliver
 from django.db import transaction, IntegrityError
 from ledgerroom import Capabilities, Conflict, _retry
-from .models import Record, Pending
+from .models import Record, Pending, SendPending
+from django.conf import settings
 
 
 class DjangoStore:
@@ -34,7 +35,10 @@ class DjangoStore:
         try:
             with transaction.atomic(using=self.using):
                 row = self.records.create(**asdict(event))
-                self.pending.create(record=row)
+                dual = getattr(settings, "LEDGERROOM_DUAL_OUTBOX", False)
+                self.pending.create(record=row, archive_only=dual)
+                if dual:
+                    SendPending.objects.using(self.using).create(record=row)
         except IntegrityError:
             if old := ids.first():
                 return _retry(old.event(), event)

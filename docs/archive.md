@@ -6,7 +6,7 @@ Use a dedicated versioned bucket with Object Lock and default COMPLIANCE retenti
 
 Install with `python -m pip install -e '.[django,s3]'`, enable USE_TZ and apply migrations. Configure a future ISO 8601 timestamp with an explicit offset in LEDGERROOM_MINIMUM_UNTIL. Use a stable deadline for a batch and its retries. The operator owns policy selection and renewal.
 
-For the fail-fast example below run one worker outside database transactions. See [leased workers](workers.md) for concurrent delivery. Choose either archive or drain for this outbox. They consume the same rows. Events already drained are excluded.
+For the fail-fast example below run one worker outside database transactions. See [leased workers](workers.md) for concurrent delivery. In default mode choose either archive or drain. In [dual mode](workers.md#independent-archive-and-sender) they consume separate rows. Events already drained are excluded.
 
 ```python
 import os
@@ -71,7 +71,7 @@ Each issue produces one JSON line with the local record primary key and status. 
 | unverified | Compare event content, object version and retention policy. |
 | verification_error | Check connectivity, permissions and object existence. |
 
-Use this on an archive-only outbox. A scan starts from local rows. It cannot detect an entirely deleted stream, a missing tail or remote-only objects. Concurrent deliveries may change the result. A summary with no rows gives no evidence of coverage.
+The audit covers the archive queue only. A scan starts from local rows. It cannot detect an entirely deleted stream, a missing tail or remote-only objects. Concurrent deliveries may change the result. A summary with no rows gives no evidence of coverage.
 
 ### Repair one lost acknowledgment
 

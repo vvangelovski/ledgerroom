@@ -5,7 +5,7 @@ import threading
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils.module_loading import import_string
-from ledgerroom.django.delivery import metrics, redrive, RetryPolicy
+from ledgerroom.django.delivery import metrics, redrive, RetryPolicy, queue
 from ledgerroom.django.store import DjangoStore
 
 
@@ -27,6 +27,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("action", choices=["stats", "dead", "redrive", "work"])
+        parser.add_argument("--destination", choices=["archive", "send"])
         parser.add_argument("--database", default="default")
         parser.add_argument("--record", type=int, action="append")
         parser.add_argument("--limit", type=int)
@@ -38,12 +39,17 @@ class Command(BaseCommand):
         if action != "work" and limit is not None:
             raise CommandError("Only work accepts --limit")
         store = DjangoStore(database)
+        destination = options["destination"]
+        dual = getattr(settings, "LEDGERROOM_DUAL_OUTBOX", False)
+        if dual and not destination:
+            raise CommandError("Specify --destination archive or send")
+        if not dual and destination:
+            raise CommandError("Enable dual delivery before selecting a destination")
+        rows = queue(database, destination)
         if action == "stats":
-            result = metrics(database)
+            result = metrics(database, destination)
         elif action == "dead":
-            for item in (
-                store.pending.filter(dead_at__isnull=False).order_by("pk").iterator()
-            ):
+            for item in rows.filter(dead_at__isnull=False).order_by("pk").iterator():
                 self.stdout.write(
                     json.dumps(
                         dict(
@@ -63,9 +69,9 @@ class Command(BaseCommand):
             with transaction.atomic(using=database):
                 for pk in ids:
                     found = (
-                        redrive(pk, database)
+                        redrive(pk, database, destination)
                         if apply
-                        else store.pending.filter(pk=pk, dead_at__isnull=False).exists()
+                        else rows.filter(pk=pk, dead_at__isnull=False).exists()
                     )
                     if not found:
                         raise CommandError("Expected only dead letters")
@@ -77,6 +83,11 @@ class Command(BaseCommand):
         else:
             factory = getattr(settings, "LEDGERROOM_ARCHIVE_FACTORY", None)
             send = getattr(settings, "LEDGERROOM_SEND", None)
+            if dual:
+                if destination == "archive":
+                    send = None
+                else:
+                    factory = None
             if bool(factory) == bool(send):
                 raise CommandError("Configure exactly one destination")
             if limit is not None and limit < 1:

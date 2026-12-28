@@ -92,3 +92,27 @@ class ServerRace(TransactionTestCase):
         self.assertFalse(store.pending.exists())
         for i in range(8):
             self.assertEqual([r for s, r in log if s == str(i)], [1, 2, 3])
+
+    def test_two_destinations_under_contention(self):
+        from ledgerroom.django.models import ArchiveReceipt, SendPending
+        from ledgerroom.django.store import DjangoStore
+        from tests.test_dual import Target
+
+        with self.settings(LEDGERROOM_DUAL_OUTBOX=True):
+            events = [
+                Event("tenant", str(i), 1, str(i), "receipt", "{}") for i in range(12)
+            ]
+            for event in events:
+                store.append(event)
+            sent = []
+
+            def run(i):
+                db = DjangoStore()
+                return db.work(archive=Target()) if i % 2 else db.work(send=sent.append)
+
+            counts = self.race(run)
+            self.assertEqual(sum(r["delivered"] for r in counts), 24)
+            self.assertCountEqual(sent, events)
+            self.assertEqual(ArchiveReceipt.objects.count(), 12)
+            self.assertFalse(SendPending.objects.exists())
+            self.assertFalse(store.pending.exists())
