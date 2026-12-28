@@ -101,9 +101,10 @@ class Delivery(TransactionTestCase):
 
     def test_rollback_after_send(self):
         sent = []
-        with patch(
-            "django.db.models.query.QuerySet.delete", side_effect=IOError
-        ), self.assertRaises(IOError):
+        with (
+            patch("django.db.models.query.QuerySet.delete", side_effect=IOError),
+            self.assertRaises(IOError),
+        ):
             self.db.work(send=sent.append)
         self.expire()
         self.assertEqual(self.db.work(send=sent.append)["delivered"], 1)

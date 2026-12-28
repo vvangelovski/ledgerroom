@@ -5,7 +5,10 @@ from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import sqlite3, time, resource, sys
+import sqlite3
+import time
+import resource
+import sys
 
 
 class LocalObjects:

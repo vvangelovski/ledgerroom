@@ -4,7 +4,7 @@
 
 Store exposes append, ordered read and capabilities. Each stream belongs to one tenant. The caller must authorize access. A frozen envelope carries normalized JSON text. A corrections workflow appends a compensating event. Reads materialize the whole stream, so keep streams small.
 
-MemoryStore serializes writes within one instance. DjangoStore checks the predecessor and relies on unique constraints to resolve competing inserts. This assumes records remain append-only. SQLite is the initial test target. Database lock errors can propagate. Retry transient failures at the outer transaction boundary using the original event ID. No global ordering is promised.
+MemoryStore serializes writes within one instance. DjangoStore checks the predecessor and relies on unique constraints to resolve competing inserts. This assumes records remain append-only. See the [tested databases](api.md). Database lock errors can propagate. Retry transient failures at the outer transaction boundary using the original event ID. No global ordering is promised.
 
 ## 002 — Transactional delivery
 

@@ -121,9 +121,10 @@ class ArchiveTests(TransactionTestCase):
         from django.core.management import call_command, CommandError
 
         self.readback(Body=BytesIO(b"wrong"))
-        with self.settings(
-            LEDGERROOM_ARCHIVE_FACTORY=lambda: self.archive
-        ), self.assertRaises(CommandError):
+        with (
+            self.settings(LEDGERROOM_ARCHIVE_FACTORY=lambda: self.archive),
+            self.assertRaises(CommandError),
+        ):
             call_command(
                 "ledger_archive",
                 "recover",
@@ -145,9 +146,10 @@ class ArchiveTests(TransactionTestCase):
             return Receipt("example", key_for(event), version, self.until)
 
         backend.inspect.side_effect = inspect
-        with self.settings(
-            LEDGERROOM_ARCHIVE_FACTORY=lambda: backend
-        ), self.assertRaises(CommandError):
+        with (
+            self.settings(LEDGERROOM_ARCHIVE_FACTORY=lambda: backend),
+            self.assertRaises(CommandError),
+        ):
             call_command(
                 "ledger_archive",
                 "recover",
@@ -168,9 +170,10 @@ class ArchiveTests(TransactionTestCase):
         self.db.records.update(body='{"qty":0}')
         self.readback()
         output = StringIO()
-        with self.settings(
-            LEDGERROOM_ARCHIVE_FACTORY=lambda: self.archive
-        ), self.assertRaises(CommandError):
+        with (
+            self.settings(LEDGERROOM_ARCHIVE_FACTORY=lambda: self.archive),
+            self.assertRaises(CommandError),
+        ):
             call_command("ledger_archive", "audit", stdout=output)
         self.assertIn("unverified", output.getvalue())
         self.assertNotIn("qty", output.getvalue())

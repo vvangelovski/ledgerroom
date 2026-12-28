@@ -1,7 +1,7 @@
 from dataclasses import asdict
 from .delivery import deliver
 from django.db import transaction, IntegrityError
-from ledgerroom import Capabilities, Conflict, retry
+from ledgerroom import Capabilities, Conflict, _retry
 from .models import Record, Pending
 
 
@@ -29,7 +29,7 @@ class DjangoStore:
             and not history.filter(revision=event.revision - 1).exists()
         ):
             if old := ids.first():
-                return retry(old.event(), event)
+                return _retry(old.event(), event)
             raise Conflict(event.stream)
         try:
             with transaction.atomic(using=self.using):
@@ -37,7 +37,7 @@ class DjangoStore:
                 self.pending.create(record=row)
         except IntegrityError:
             if old := ids.first():
-                return retry(old.event(), event)
+                return _retry(old.event(), event)
             if history.filter(revision=event.revision).exists():
                 raise Conflict(event.stream) from None
             raise

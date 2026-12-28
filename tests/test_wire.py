@@ -12,7 +12,8 @@ class Wire(TestCase):
         self.assertEqual(wire.decode(raw), entry())
         with self.assertRaises(ValueError):
             wire.decode(raw.replace(b'"schema":1', b'"schema":2'))
-        with patch.object(wire, "MAX_EVENT", len(raw) - 1), self.assertRaises(
-            ValueError
+        with (
+            patch.object(wire, "MAX_EVENT", len(raw) - 1),
+            self.assertRaises(ValueError),
         ):
             entry()

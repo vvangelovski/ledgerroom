@@ -227,7 +227,7 @@ def _import(db, using):
                     version=data[8],
                     retain_until=datetime.fromisoformat(data[9]),
                 )
-                for row, data in zip(rows, batch)
+                for row, data in zip(rows, batch, strict=True)
             ]
         )
 

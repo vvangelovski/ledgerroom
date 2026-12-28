@@ -1,4 +1,6 @@
-import os, time, boto3
+import os
+import time
+import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError, EndpointConnectionError
 

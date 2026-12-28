@@ -39,4 +39,4 @@ A conflict does not prove a prior request succeeded. Reconcile against the recor
 - One delivery ID represents one stock receipt per workspace. For multi-line deliveries, include a stable line identifier. Use a fresh correlation ID per request.
 - The example starts at zero and emits exactly one event per revision. Existing stock requires an opening event. Replay expects one complete ordered stream.
 - New events carry units and receiver key. [The reader](schemas.py) also accepts the original quantity field in v1 receipts. Review retention and access before storing identifiers. The demo prints deliveries. A real consumer must tolerate duplicate delivery.
-- [checks.py](checks.py) covers replay, retries, invalid or unauthorized input, assignment changes, workspace isolation, outbox failure and outer rollback. These are sequential SQLite tests. Concurrent writers on a server database remain unverified.
+- [checks.py](checks.py) covers replay, retries, invalid or unauthorized input, assignment changes, workspace isolation, outbox failure and outer rollback. These are sequential SQLite tests. See races.py for concurrent PostgreSQL and MySQL tests.

@@ -7,6 +7,18 @@ from threading import Lock
 from typing import Protocol
 
 
+__version__ = "0.1.0.dev1"
+__all__ = [
+    "Event",
+    "Store",
+    "Capabilities",
+    "Conflict",
+    "Collision",
+    "MemoryStore",
+    "__version__",
+]
+
+
 class Conflict(Exception):
     """Stream revision changed."""
 
@@ -65,7 +77,7 @@ class Store(Protocol):
     def read(self, tenant: str, stream: str) -> tuple[Event, ...]: ...
 
 
-def retry(existing: Event, event: Event) -> Event:
+def _retry(existing: Event, event: Event) -> Event:
     if existing != event:
         raise Collision(event.event_id)
     return existing
@@ -83,7 +95,7 @@ class MemoryStore:
         with self._lock:
             key = (event.tenant, event.event_id)
             if key in self._events:
-                return retry(self._events[key], event)
+                return _retry(self._events[key], event)
             history = self._streams.setdefault((event.tenant, event.stream), [])
             if len(history) + 1 != event.revision:
                 raise Conflict(event.stream)

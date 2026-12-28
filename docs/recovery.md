@@ -43,7 +43,7 @@ The first command validates without importing. The second verifies again, refuse
 
 ## Application state and limits
 
-The CLI restores ledger history only. For transactional projection use `restore(archive, digest, version, using="recovery", apply=True, project=callback)` from `ledgerroom.django.recovery`. The callback receives a single-pass iterator of ordered events and the database alias. Consume it inside the callback. Previous releases passed a tuple. Use that alias for every write and avoid external side effects. Exceptions roll back the import. Ledger record primary keys may change. Use tenant and event ID as durable identifiers.
+The CLI restores ledger history only. For transactional projection use `restore(archive, digest, version, using="recovery", apply=True, project=callback)` from `ledgerroom.django.recovery`. The callback receives a single-pass iterator of ordered events and the database alias. Consume it inside the callback. Earlier development builds passed a tuple. Use that alias for every write and avoid external side effects. Exceptions roll back the import. Ledger record primary keys may change. Use tenant and event ID as durable identifiers.
 
 The demo starts from zero, assumes fixed receiver assignments and uses explicit stock IDs. In a real application separately restore unrecorded data, permissions and sequences before allowing new writes. Events after the checkpoint, or data already missing before checkpoint creation, are outside the guarantee. Use an isolated transactional target. Online merging is unsupported.
 

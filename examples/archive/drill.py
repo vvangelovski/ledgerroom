@@ -1,6 +1,9 @@
 """A parent removes only its own disposable database between two child processes."""
 
-import json, subprocess, sys, tempfile
+import json
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from hashlib import sha256

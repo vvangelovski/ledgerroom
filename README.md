@@ -6,6 +6,8 @@ Keep a history of business events in Python. Replay a stream to rebuild state, o
 
 **Early prototype.** The API may change. Install from this checkout with Python 3.10+.
 
+Keep personal data and secrets out of archives. See the [API](docs/api.md), [security boundaries](SECURITY.md), [changes](CHANGELOG.md) and [local checks](CONTRIBUTING.md).
+
 ## Try a stream
 
 Run `python -m pip install -e .` and try this example.
