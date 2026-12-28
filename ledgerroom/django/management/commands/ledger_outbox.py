@@ -23,7 +23,7 @@ def _shutdown():
 
 
 class Command(BaseCommand):
-    help = "Inspect the queue, retry one dead letter or run one bounded worker batch."
+    help = "Inspect the queue, retry dead letters or run one bounded worker batch."
 
     def add_arguments(self, parser):
         parser.add_argument("action", choices=["stats", "dead", "redrive", "work"])

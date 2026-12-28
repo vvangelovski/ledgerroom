@@ -15,8 +15,8 @@ jobs:
           - {python: '3.12', django: '~=6.0.0'}
           - {python: '3.14', django: '>=6,<7'}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install 'uv==0.13.8' 'ruff==0.17.6' '.[django,s3]' 'Django${{ matrix.django }}'
@@ -25,9 +25,6 @@ jobs:
         run: sh ci/check.sh
       - if: matrix.python == '3.12' && matrix.django == '~=5.2.0'
         run: |
-          if ! command -v podman >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y podman
-          fi
+          export LEDGER_CONTAINER_ENGINE=docker
           python -m pip install 'psycopg[binary]' 'PyMySQL[rsa]' -r examples/stock/requirements.txt -r examples/history/requirements.txt
           sh ci/check.sh full

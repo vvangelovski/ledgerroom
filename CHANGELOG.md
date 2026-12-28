@@ -8,3 +8,4 @@
 - The recovery projection takes a single-pass iterator. Existing schema 1 manifests and schema 2 pages remain readable.
 - Migration 0006 adds shared outage pauses. Workers accept repeated record IDs for atomic redrive and finish active work on SIGTERM.
 - Migration 0007 adds opt-in independent archive and sender jobs. Drain the previous mode before changing settings. Read docs/workers.md before upgrading.
+- Migration 0008 records the outbox mode, per-record envelope schema and consecutive destination pauses. See docs/operations.md before upgrading.

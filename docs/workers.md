@@ -1,6 +1,6 @@
 # Run the outbox
 
-Stop producers and workers before applying migrations through 0007 with `python manage.py migrate`. Restart all producers and workers on the new version. Use the same mode and retry policy across each deployment. By default each event has one pending row.
+Stop producers and workers before applying migrations through 0008 with `python manage.py migrate`. Restart all producers and workers on the new version. Use the same mode and retry policy across each deployment. By default each event has one pending row.
 
 ## Default mode with one destination
 
@@ -57,7 +57,7 @@ Repeat --record to redrive a bounded list of dead letters atomically. The comman
 
 ## Independent archive and sender
 
-To enable both destinations, stop producers, finish all legacy jobs including dead letters, stop workers, back up and migrate. Set these values consistently on every producer and worker before restarting.
+To enable both destinations, stop producers, finish all legacy jobs including dead letters, stop workers, back up and migrate. Set these values consistently on every producer and worker. Apply the [offline mode change](operations.md) before restarting.
 
 ```python
 LEDGERROOM_DUAL_OUTBOX = True
@@ -80,3 +80,7 @@ An archive checkpoint can complete while sender jobs are pending. It contains ev
 ## Worker baseline
 
 Run `sh examples/history/podman.sh postgresql benchmark` with the example dependencies. A local PostgreSQL 16 Podman run acknowledged 500 events across 50 streams in 2.673 seconds (187 deliveries per second). One worker used a no-op callback. Setup and append time are excluded. Real network destinations add latency. Use a representative workload for capacity planning.
+
+## Sender-specific outages
+
+For a transport with its own exception hierarchy, configure a narrow set such as `LEDGERROOM_OUTAGE_EXCEPTIONS = ["myapp.transport.ServiceOffline"]`. Only sender callbacks use this extension. Do not include errors that indicate a malformed event. The worker logs a warning from ledgerroom.delivery after three consecutive pauses. See [operations](operations.md) for alerting and recovery.

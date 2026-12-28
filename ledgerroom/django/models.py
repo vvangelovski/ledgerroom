@@ -9,11 +9,14 @@ class Record(models.Model):
     event_id = models.CharField(max_length=128)
     kind = models.CharField(max_length=128)
     body = models.TextField()
+    envelope_schema = models.PositiveSmallIntegerField(default=1)
 
     class Meta:
         unique_together = (("tenant", "stream", "revision"), ("tenant", "event_id"))
 
     def event(self):
+        if self.envelope_schema != 1:
+            raise ValueError("Unsupported stored event envelope")
         return Event(
             self.tenant, self.stream, self.revision, self.event_id, self.kind, self.body
         )
@@ -52,3 +55,9 @@ class ArchiveReceipt(models.Model):
 class DestinationPause(models.Model):
     destination = models.CharField(max_length=16, primary_key=True)
     until = models.DateTimeField()
+    consecutive = models.PositiveIntegerField(default=1)
+
+
+class OutboxMode(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    dual = models.BooleanField()

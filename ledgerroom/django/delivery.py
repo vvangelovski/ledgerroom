@@ -3,18 +3,49 @@
 from dataclasses import asdict, dataclass
 from datetime import timedelta
 from uuid import uuid4
+import logging
+from django.utils.module_loading import import_string
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, F
 from django.utils import timezone
-from .models import SendPending, Pending, ArchiveReceipt, DestinationPause
+from .models import SendPending, Pending, ArchiveReceipt, DestinationPause, OutboxMode
 
 
 class DestinationUnavailable(Exception):
     """A shared destination is offline. Preserve each event's retry budget."""
 
 
-def _unavailable(exc, archiving):
+def outage_types():
+    values = getattr(settings, "LEDGERROOM_OUTAGE_EXCEPTIONS", ())
+    if not isinstance(values, (tuple, list)):
+        raise ValueError("Expected exception classes")
+    types = tuple(import_string(v) if isinstance(v, str) else v for v in values)
+    if any(
+        not isinstance(c, type) or not issubclass(c, Exception) or c is Exception
+        for c in types
+    ):
+        raise ValueError("Use specific Exception subclasses")
+    return types
+
+
+def check_mode(using, *, initialize=False):
+    dual = getattr(settings, "LEDGERROOM_DUAL_OUTBOX", False)
+    if type(dual) is not bool:
+        raise ValueError("Expected boolean outbox mode")
+    modes = OutboxMode.objects.using(using)
+    if initialize:
+        mode, _ = modes.get_or_create(pk=1, defaults={"dual": dual})
+    else:
+        mode = modes.filter(pk=1).first()
+    if mode is not None and mode.dual != dual:
+        raise RuntimeError("Outbox mode differs from the database")
+    return dual
+
+
+def _unavailable(exc, archiving, extra):
+    if not archiving and isinstance(exc, extra):
+        return True
     if isinstance(exc, (DestinationUnavailable, ConnectionError, TimeoutError)):
         return True
     if archiving:
@@ -57,7 +88,7 @@ class RetryPolicy:
 
 
 def queue(using, destination=None):
-    dual = getattr(settings, "LEDGERROOM_DUAL_OUTBOX", False)
+    dual = check_mode(using)
     if destination not in (None, "archive", "send") or (dual and not destination):
         raise ValueError("Specify archive or send")
     primary = Pending.objects.using(using)
@@ -119,6 +150,7 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
         raise ValueError("Expected a nonnegative limit and callable destination")
     stats = dict(delivered=0, retried=0, dead=0, lost=0)
     destination = "archive" if archiving else "send"
+    extra = outage_types()
     rows = queue(store.using, destination)
     for _ in range(limit):
         if stopped and stopped():
@@ -128,6 +160,7 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
                 raise DestinationUnavailable("Destination is paused")
             stats["paused"] = 1
             break
+        now_started = timezone.now()
         item = _claim(rows, policy)
         if item is None:
             break
@@ -141,7 +174,7 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
                 receipt = asdict(result)
         except Exception as exc:
             now = timezone.now()
-            if policy and _unavailable(exc, archiving):
+            if policy and _unavailable(exc, archiving, extra):
                 with transaction.atomic(using=store.using):
                     if owned.update(
                         lease=None,
@@ -149,12 +182,21 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
                         attempts=F("attempts") - 1,
                         last_failure_at=now,
                     ):
-                        DestinationPause.objects.using(store.using).update_or_create(
-                            destination=destination,
-                            defaults={
-                                "until": now + timedelta(seconds=policy.pause_seconds)
-                            },
+                        pauses = DestinationPause.objects.using(store.using)
+                        until = now + timedelta(seconds=policy.pause_seconds)
+                        state, created = pauses.select_for_update().get_or_create(
+                            destination=destination, defaults={"until": until}
                         )
+                        if not created and state.until <= now:
+                            state.consecutive += 1
+                            state.until = until
+                            state.save(using=store.using)
+                        if state.consecutive >= 3:
+                            logging.getLogger("ledgerroom.delivery").warning(
+                                "Destination %s paused %d consecutive times",
+                                destination,
+                                state.consecutive,
+                            )
                         stats["paused"] = 1
                     else:
                         stats["lost"] += 1
@@ -185,6 +227,9 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
                 ArchiveReceipt.objects.using(store.using).create(
                     record_id=item.pk, **receipt
                 )
+            DestinationPause.objects.using(store.using).filter(
+                destination=destination, until__lte=now_started
+            ).delete()
         stats["delivered"] += 1
     return stats
 
@@ -192,7 +237,11 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
 def metrics(using="default", destination=None):
     rows = queue(using, destination)
     now = timezone.now()
+    pauses = DestinationPause.objects.using(using)
+    if destination:
+        pauses = pauses.filter(destination=destination)
     return dict(
+        consecutive_pauses=dict(pauses.values_list("destination", "consecutive")),
         paused=_paused(using, destination)
         if destination
         else any(_paused(using, d) for d in ("send", "archive")),

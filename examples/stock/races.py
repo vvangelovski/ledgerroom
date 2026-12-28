@@ -116,3 +116,22 @@ class ServerRace(TransactionTestCase):
             self.assertEqual(ArchiveReceipt.objects.count(), 12)
             self.assertFalse(SendPending.objects.exists())
             self.assertFalse(store.pending.exists())
+
+    @skipUnless(connection.vendor == "mysql", "MySQL identifier collation")
+    def test_collation_drift(self):
+        from ledgerroom.django.apps import check_identifiers
+
+        self.assertEqual(check_identifiers(databases=["default"]), [])
+        with connection.cursor() as cursor:
+            try:
+                cursor.execute(
+                    "ALTER TABLE ledgerroom_record MODIFY tenant varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL"
+                )
+                self.assertEqual(
+                    [e.id for e in check_identifiers(databases=["default"])],
+                    ["ledgerroom.E005"],
+                )
+            finally:
+                cursor.execute(
+                    "ALTER TABLE ledgerroom_record MODIFY tenant varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL"
+                )

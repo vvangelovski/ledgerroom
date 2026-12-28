@@ -7,7 +7,7 @@ The 0.1 development line can change. Review the changelog before upgrading. The 
 | ledgerroom | Event, Store, MemoryStore, Capabilities, Conflict, Collision, __version__ |
 | ledgerroom.schema | Registry, Family, Decoded, SchemaError |
 | ledgerroom.django.store | DjangoStore |
-| ledgerroom.django.delivery | RetryPolicy, metrics, redrive |
+| ledgerroom.django.delivery | RetryPolicy, DestinationUnavailable, metrics, redrive |
 | ledgerroom.django.recovery | checkpoint, restore, verify_local |
 | ledgerroom.s3 | S3Archive, Receipt, Unverified |
 
@@ -16,3 +16,18 @@ Other helpers and ORM models are internal. Append returns the original event for
 Tested locally with Python 3.12, Django 5.2, SQLite, PostgreSQL 16 and MySQL 8.4. MySQL requires utf8mb4_0900_bin. MariaDB is unsupported. The Python 3.10 package floor is separate from the Python 3.12 examples. Other combinations remain provisional.
 
 For upgrade safety stop writers and workers before migrations, take a tested backup and resume with matching code everywhere. Do not assume rolling upgrades. Management commands use JSON output for [workers](workers.md), [archive operations](archive.md), [recovery](recovery.md) and [schema checks](schemas.md). Command failures exit nonzero. Handled worker failures are counters in a successful batch result.
+
+## Settings and checks
+
+| Setting | Meaning |
+| --- | --- |
+| LEDGERROOM_DUAL_OUTBOX | Boolean, default false. The database stores the selected mode. |
+| LEDGERROOM_SEND | Sender callable or dotted path accepting one Event. |
+| LEDGERROOM_ARCHIVE_FACTORY | Zero-argument factory or dotted path returning the archive adapter. |
+| LEDGERROOM_RETRY | Keyword arguments for RetryPolicy. Values must be positive integers. |
+| LEDGERROOM_SCHEMAS | Registry instance or dotted path for the compatibility scan. |
+| LEDGERROOM_OUTAGE_EXCEPTIONS | List or tuple of specific sender exception classes or dotted paths. Defaults to empty. |
+
+Use `python manage.py check --database default`. Errors E001–E004 identify invalid mode, retry settings, callbacks or outage exceptions respectively. E005 flags MySQL identifier collation drift. Checks do not authenticate to external services. The [operations guide](operations.md) describes ledger_mode and incident response.
+
+Hosted CI targets Python 3.10–3.14 on Django 5.2, Python 3.12 on Django 6.0 and Python 3.14 on the latest compatible Django 6.x. Server and RustFS drills run on Python 3.12 with Django 5.2. Check the [workflow results](https://github.com/vvangelovski/ledgerroom/actions/workflows/tests.yml) for the exact commit.
