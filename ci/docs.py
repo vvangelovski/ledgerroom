@@ -5,7 +5,12 @@ import subprocess
 import sys
 import re
 
-for filename in ("README.md", "docs/first-delivery.md", "docs/projections.md"):
+for filename in (
+    "README.md",
+    "docs/first-delivery.md",
+    "docs/projections.md",
+    "docs/streams.md",
+):
     source = Path(filename).read_text()
     block = source.split("```python\n", 1)[1].split("```")[0]
     subprocess.run([sys.executable, "-c", block], check=True)

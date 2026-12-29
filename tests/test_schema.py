@@ -74,3 +74,29 @@ class Schemas(unittest.TestCase):
         )
         with self.assertRaises(SchemaError):
             reader.decode(self.event)
+
+
+class HistoricalContract(unittest.TestCase):
+    def test_corpus(self):
+        from ledgerroom.schema import Family, Registry, SchemaError
+        from ledgerroom import Event
+
+        registry = Registry(
+            Family(
+                "v3",
+                lambda p: None,
+                (
+                    ("v1", lambda p: {"count": p["n"]}),
+                    ("v2", lambda p: {"quantity": p["count"]}),
+                ),
+            )
+        )
+        corpus = [
+            (Event("t", "s", i, str(i), f"v{i}", body), "v3", {"quantity": 1})
+            for i, body in enumerate(('{"n":1}', '{"count":1}', '{"quantity":1}'), 1)
+        ]
+        self.assertEqual(registry.check_history(corpus), 3)
+        with self.assertRaises(SchemaError):
+            registry.check_history(corpus[1:])
+        with self.assertRaises(SchemaError):
+            registry.check_history(corpus + [(corpus[0][0], "v3", {"quantity": True})])

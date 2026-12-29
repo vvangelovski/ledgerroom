@@ -37,13 +37,13 @@ jobs:
         with:
           persist-credentials: false
           repository: vvangelovski/mailroom
-          ref: 1b3ec6d39f535173aa38e7f65db2be98413488bc
+          ref: 494f4c666ad6dd3960611d237ff48c760b8573de
           path: mailroom
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           repository: vvangelovski/django-roomkit
-          ref: 52cab221ad7e321044ece60da4d43becd2e18ea3
+          ref: 219a6588b1455762732489cac483fb8066a096af
           path: rooms
       - uses: actions/setup-python@v6
         with:

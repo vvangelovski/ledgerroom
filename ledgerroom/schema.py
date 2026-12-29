@@ -75,3 +75,19 @@ class Registry:
     def replay(self, events: Iterable[Event]) -> Iterator[Decoded]:
         for event in events:
             yield self.decode(event)
+
+    def check_history(self, examples):
+        """Require a golden decoded result for every declared source kind."""
+        seen = set()
+        count = 0
+        for source, expected_kind, expected_payload in examples:
+            decoded = self.decode(source)
+            actual = json.dumps(decoded.payload, sort_keys=True, allow_nan=False)
+            expected = json.dumps(expected_payload, sort_keys=True, allow_nan=False)
+            if decoded.kind != expected_kind or actual != expected:
+                raise SchemaError("Historical interpretation changed")
+            count += 1
+            seen.add(source.kind)
+        if seen != set(self.kinds):
+            raise SchemaError("Missing historical examples")
+        return count

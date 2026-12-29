@@ -79,3 +79,26 @@ class Readiness(TransactionTestCase):
             with self.assertRaises(ValueError):
                 self.store.work(send=lambda e: None)
         self.assertEqual(Pending.objects.get().attempts, 0)
+
+    def test_health(self):
+        import json
+
+        self.store.append(entry())
+        output = StringIO()
+        call_command("ledger_health", tenant="shop", stream="stock", stdout=output)
+        self.assertEqual(json.loads(output.getvalue())["checked"], 1)
+        Record.objects.update(envelope_schema=2)
+        output = StringIO()
+        with self.assertRaises(CommandError):
+            call_command(
+                "ledger_health",
+                tenant="shop",
+                stream="stock",
+                max_pending=0,
+                stdout=output,
+            )
+        self.assertEqual(
+            json.loads(output.getvalue())["issues"],
+            ["combined.backlog", "stream.invalid"],
+        )
+        self.assertNotIn("qty", output.getvalue())

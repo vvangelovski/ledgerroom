@@ -21,7 +21,7 @@ from django.core.management import call_command,get_commands
 settings.configure(SECRET_KEY='ci',INSTALLED_APPS=['ledgerroom.django'],DATABASES={'default':{'ENGINE':'django.db.backends.sqlite3','NAME':':memory:'}})
 django.setup()
 call_command('migrate',verbosity=0)
-assert {'ledger_mode','ledger_archive','ledger_checkpoint','ledger_outbox','ledger_schemas'}<=get_commands().keys()
+assert {'ledger_health','ledger_mode','ledger_archive','ledger_checkpoint','ledger_outbox','ledger_schemas'}<=get_commands().keys()
 from ledgerroom.s3 import S3Archive
 from ledgerroom.django.store import DjangoStore
 from ledgerroom import Event

@@ -68,3 +68,54 @@ def inspect_projection(
         revision=saved.revision if saved else None,
         status=status,
     )
+
+
+def resume_rebuild(
+    projection, tenant, stream, *, generation, using="default", batch=500
+):
+    """Checkpoint a rebuild separately and publish only after a verified replay."""
+    from .store import DjangoStore
+    from ledgerroom.projections import encode
+    from hashlib import sha256
+
+    if not isinstance(generation, str) or not generation or len(generation) > 128:
+        raise ValueError("Supply a stable rebuild generation")
+    store = DjangoStore(using)
+    cache = DjangoSnapshots(using)
+    key = projection.key(tenant, stream)
+    previous = cache.load(key)
+
+    # Separate namespace even when a caller uses a similar projection name.
+    class Staging:
+        def load(self, ignored):
+            return cache.load(stage_key)
+
+        def replace(self, ignored, old, new):
+            cache.replace(stage_key, old, new)
+
+    stage_key = "r" + sha256(encode([key, generation]).encode()).hexdigest()[1:]
+    candidate = projection.run(store, tenant, stream, snapshots=Staging(), batch=batch)
+
+    class Prefix:
+        projection_page = store.projection_page
+
+        def projection_head(self, tenant, stream):
+            return candidate.revision
+
+    if previous and previous.revision > candidate.revision:
+        raise StaleSnapshot("Source truncated")
+    if projection.run(Prefix(), tenant, stream, batch=batch) != candidate:
+        raise StaleSnapshot("Rebuild verification failed")
+    with transaction.atomic(using=using):
+        cache.replace(key, previous, candidate)
+        if not candidate.revision:
+            return candidate
+        deleted, _ = cache.rows.filter(
+            pk=stage_key,
+            revision=candidate.revision,
+            anchor=candidate.anchor,
+            body=candidate.body,
+        ).delete()
+        if deleted != 1:
+            raise StaleSnapshot("Concurrent rebuild")
+    return candidate

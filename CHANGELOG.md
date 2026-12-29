@@ -2,6 +2,9 @@
 
 ## 0.1.0.dev1 (unreleased)
 
+- Add revision pages, resumable verified Django rebuilds, historical schema fixtures and queue diagnostics.
+- Exercise maintenance history and refresh pinned downstream compatibility checks.
+
 - Exercise named PostgreSQL WAL recovery against RustFS checkpoints and projection state.
 - Add supervised outbox loops and optional best-effort PostgreSQL wakeups after commit.
 - Use short SKIP LOCKED PostgreSQL claims and add an isolated comparison harness.

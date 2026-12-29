@@ -10,6 +10,7 @@ Keep personal data and secrets out of archives. The store checks revisions and e
 
 | I want to… | Start here |
 | --- | --- |
+| Read long streams, resume rebuilds or check queue health | [Operations walkthrough](docs/streams.md) |
 | Try an event stream without dependencies | [In-memory example](#try-a-stream) |
 | Inspect, verify or rebuild a projection | [Projections and snapshots](docs/projections.md) |
 | Verify a Django commit, rollback and delivery | [Runnable SQLite walkthrough](docs/first-delivery.md) |

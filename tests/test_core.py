@@ -8,6 +8,28 @@ def entry(n=1, id="a", tenant="shop"):
 
 
 class Contract:
+    def test_pages(self):
+        from ledgerroom.streams import read_page, iter_events
+
+        for i in range(1, 6):
+            self.store.append(entry(i, str(i)))
+        page = read_page(self.store, "shop", "stock", limit=2)
+        self.assertTrue(page.more)
+        self.store.append(entry(6, "6"))
+        tail = iter_events(
+            self.store, "shop", "stock", after=page.after, head=page.head, batch=2
+        )
+        self.assertEqual([e.revision for e in tail], [3, 4, 5])
+        self.assertEqual(list(iter_events(self.store, "other", "stock")), [])
+        for kw in (
+            dict(limit=True),
+            dict(limit=1001),
+            dict(after=-1),
+            dict(head=1, after=2),
+        ):
+            with self.assertRaises(ValueError):
+                read_page(self.store, "shop", "stock", **kw)
+
     def test_exact_identifiers(self):
         for tenant in ("acme", "ACME", "ácme", "acme ", "ácme"):
             for stream in ("stock", "STOCK", "stock "):

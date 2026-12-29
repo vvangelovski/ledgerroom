@@ -17,6 +17,7 @@ class Command(BaseCommand):
         parser.add_argument("--stream", required=True)
         parser.add_argument("--database", default="default")
         parser.add_argument("--batch", default=500, type=int)
+        parser.add_argument("--generation")
         parser.add_argument("--apply", action="store_true")
 
     def handle(self, action, name, tenant, stream, database, batch, apply, **options):
@@ -27,8 +28,22 @@ class Command(BaseCommand):
             raise CommandError("Unknown projection")
         if batch < 1 or (apply and action != "rebuild"):
             raise CommandError("Use a positive batch and --apply only for rebuild")
+        generation = options.get("generation")
+        if generation is not None and not (action == "rebuild" and apply):
+            raise CommandError("A generation requires rebuild --apply")
         try:
-            if action == "rebuild" and apply:
+            if generation is not None:
+                from ledgerroom.django.projections import resume_rebuild
+
+                resume_rebuild(
+                    definition,
+                    tenant,
+                    stream,
+                    generation=generation,
+                    using=database,
+                    batch=batch,
+                )
+            elif action == "rebuild" and apply:
                 definition.run(
                     DjangoStore(database),
                     tenant,
