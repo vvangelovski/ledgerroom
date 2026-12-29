@@ -1,5 +1,19 @@
 # AWS S3 release check
 
+## Verified 0.1.0b4 wheel
+
+On 2026-12-29, [cd5545f](https://github.com/vvangelovski/ledgerroom/commit/cd5545f)
+passed [CI](https://github.com/vvangelovski/ledgerroom/actions/runs/52585672128),
+[read-only preflight](https://github.com/vvangelovski/ledgerroom/actions/runs/52586193188)
+and [live verification](https://github.com/vvangelovski/ledgerroom/actions/runs/52586376256)
+in eu-north-1. Both AWS runs matched the rehearsed
+`ledgerroom-0.1.0b4-py3-none-any.whl` SHA-256
+`44d972f5ebf647fbdf8812683dfeb5806c21b383c7fc4af506d4b5c1bf588f76`.
+
+The synthetic write, conditional retry and pinned-version read passed.
+S3 reported COMPLIANCE retention until 2026-12-30 18:31:20.035 UTC.
+Deletion and lifecycle cleanup remain untested. Repeat verification if the digest changes.
+
 ## Verified 0.1.0b3 wheel
 
 On 2026-12-29, [8b5da3d](https://github.com/vvangelovski/ledgerroom/commit/8b5da3d)

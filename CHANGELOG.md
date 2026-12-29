@@ -2,6 +2,7 @@
 
 ## 0.1.0b4 (unpublished candidate)
 
+- Verified the rehearsed b4 wheel against [AWS S3](docs/aws-sandbox.md). See the [eleven-round comparison](benchmarks/m46-50/README.md) for performance and retry trade-offs.
 - Opt in to [prefetch](docs/prefetch.md) for individual sender callbacks. The default remains one claim per callback.
 - Inspect queues and PostgreSQL storage with [ledger_diagnose](docs/diagnostics.md).
 - Reuse JSON encoders for small events. Schema 1, migration 0010 and database defaults remain unchanged.
