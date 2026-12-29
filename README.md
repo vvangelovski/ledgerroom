@@ -38,6 +38,8 @@ assert balance == 7
 
 Revisions start at 1. Submit the next revision you expect. A stale or skipped revision raises `Conflict`. Reusing a tenant's event ID for different content raises `Collision`.
 
+[Rehearse PostgreSQL to MySQL recovery](docs/recovery.md#postgresql-to-mysql-recovery-drill) through RustFS, including a missing object and a killed restore worker.
+
 ## Try a business operation
 
 [Run the Engineroom stock example](examples/stock/README.md) to see two duplicate requests rejected and seven units of stock reconstructed from two events. Requires Python 3.12+.

@@ -24,3 +24,10 @@ jobs:
       - run: sh examples/history/podman.sh mysql
         env:
           LEDGER_CONTAINER_ENGINE: docker
+      - name: Restore PostgreSQL history into MySQL through RustFS
+        shell: bash
+        run: |
+          sh examples/archive/podman.sh cross | tee drill.txt
+          tail -1 drill.txt >> "$GITHUB_STEP_SUMMARY"
+        env:
+          LEDGER_CONTAINER_ENGINE: docker

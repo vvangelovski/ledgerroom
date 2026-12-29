@@ -92,3 +92,22 @@ python manage.py ledger_checkpoint verify --digest DIGEST --object-version VERSI
 Supply the independently retained digest and version. For a consistent report, pause writers. This read-only check verifies the SHA-256 digest of every manifest page and the canonical event bytes of the corresponding local records in order. A missing or altered covered record fails the command. The JSON result separates verified events from later uncheckpointed rows. Those later rows have no integrity assurance from this reference.
 
 This check reads manifest pages only from the archive. Use `ledger_archive audit` to inspect the archived event bodies and receipts themselves. A digest obtained from the same compromised source as the data cannot establish authenticity. Keep the trusted reference separately.
+
+## PostgreSQL to MySQL recovery drill
+
+From a checkout with Podman running, use a fresh Python 3.12 environment.
+
+```sh
+python -m pip install '.[django,s3]' 'psycopg[binary]' 'PyMySQL[rsa]'
+sh examples/archive/podman.sh cross
+```
+
+The script starts disposable PostgreSQL 16, RustFS and MySQL 8.4 containers on loopback. It creates two linked checkpoints for 40 events across eight streams and two tenants. Each recovery phase runs in a fresh process without the source database credentials. The parent retains the original rows for comparison.
+
+1. Redirect one event read to an absent object key. The real service must return 404 and the target must stay empty. Locked objects are left intact.
+2. Kill the process after importing events and receipts inside the recovery transaction. The next process checks that MySQL rolled it back.
+3. Restore from the trusted anchor, verify the history, compare all event and receipt fields by logical identity and check that no sender or archive jobs appeared.
+
+The final JSON reports the time spent inside the successful restore call and peak resident memory of the recovery process through verification. It excludes database server memory. This small correctness check does not predict production downtime. Rehearse with representative volumes and account separately for provisioning, verification and rebuilding application state.
+
+Run it on demand with the Resilience workflow. Never point these scripts at a live deployment.
