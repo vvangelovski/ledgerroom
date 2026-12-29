@@ -87,6 +87,7 @@ elif mode == "es":
 
     recorder = DjangoApplicationRecorder("lab", History)
 elif mode == "ledger":
+    from ledgerroom import __version__
     from ledgerroom.django.store import DjangoStore
     from ledgerroom.django.models import Record as History, Pending
     from ledgerroom import Event as Entry, Conflict, Collision
@@ -187,6 +188,10 @@ steps = [
 if buy:
     steps = [(1, "claim"), (2, "approve")]
 expected = ["submitted", "claim", "approve"] if buy else [s[1] for s in steps]
+if os.getenv("DELIVERY"):
+    from delivery import install, measure as delivery_run
+
+    install(Event, buy, mode == "ledger")
 pk = new()
 with transaction.atomic():
     run(pk, steps[0])
@@ -223,6 +228,24 @@ def batch(keys):
     finally:
         connections.close_all()
 
+
+if os.getenv("DELIVERY"):
+    delivery_run(
+        mode, app, trial, new, cycle, steps, Event, int(os.environ["DELIVERY"])
+    )
+    sys.exit()
+
+if os.getenv("SCALE"):
+    from scale import measure
+
+    measure(
+        Event if mode == "plain" else History,
+        mode,
+        app,
+        expected,
+        [int(x) for x in os.environ["SCALE"].split(",")],
+    )
+    sys.exit()
 
 n = int(os.getenv("CASES", "64"))
 assert n >= 8 and n % 4 == 0
@@ -350,7 +373,9 @@ print(
         dict(
             app=app,
             probes=probes() if faults else None,
-            mode=mode,
+            mode="beta"
+            if mode == "ledger" and __version__ == "0.1.0b1" and os.getenv("BASELINE")
+            else mode,
             trial=int(trial),
             actions=len(latencies) * 2,
             sql=sql,

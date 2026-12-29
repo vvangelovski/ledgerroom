@@ -28,6 +28,17 @@ jobs:
         env:
           LEDGER_CONTAINER_ENGINE: docker
           LEDGER_ROOMKIT: .consumers/roomkit
+      - name: Check benchmark delivery and restore on small maintenance fixtures
+        env:
+          LEDGER_CONTAINER_ENGINE: docker
+          MAINTENANCE: ${{ github.workspace }}/.consumers/roomkit/examples/maintenance
+          ROUNDS: "1"
+        run: |
+          python -m venv "$RUNNER_TEMP/bench"
+          source "$RUNNER_TEMP/bench/bin/activate"
+          python -m pip install . -r benchmarks/requirements.txt
+          DELIVERY=4 sh benchmarks/run.sh
+          SCALE=100,1000 sh benchmarks/run.sh
   compatibility:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
