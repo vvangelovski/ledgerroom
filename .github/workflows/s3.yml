@@ -2,6 +2,10 @@ name: Verify AWS S3
 on:
   workflow_dispatch:
     inputs:
+      wheel_sha256:
+        description: SHA-256 of the locally rehearsed wheel
+        type: string
+        required: true
       mode:
         description: Write creates a synthetic object under one day of compliance retention
         type: choice
@@ -21,6 +25,7 @@ jobs:
       REGION: ${{ vars.AWS_REGION }}
       BUCKET: ${{ vars.S3_BUCKET }}
       ROLE: ${{ vars.AWS_ROLE_ARN }}
+      EXPECTED: ${{ inputs.wheel_sha256 }}
       MODE: ${{ inputs.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -36,8 +41,9 @@ jobs:
           echo "ACCOUNT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
           echo "::add-mask::$BUCKET"
           echo "::add-mask::$ROLE"
-          python -m pip wheel --no-deps --wheel-dir candidate .
-          sha256sum candidate/*.whl
+          python -m pip install uv==0.13.8
+          sh ci/candidate.sh candidate
+          python -I ci/check_wheel.py "$EXPECTED"
           python -m pip install candidate/*.whl boto3==1.45.9
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708
         with:
@@ -52,4 +58,10 @@ jobs:
         run: |
           args=()
           if [[ "$MODE" == write ]]; then args+=(--write-one-day-compliance); fi
-          python -I ci/aws_s3.py --github-oidc --account "$ACCOUNT" --region "$REGION" --bucket "$BUCKET" "${args[@]}"
+          python -I ci/aws_s3.py --github-oidc --account "$ACCOUNT" --region "$REGION" --bucket "$BUCKET" "${args[@]}" > "$RUNNER_TEMP/receipt.json"
+          python -I - "$RUNNER_TEMP/receipt.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              result = json.load(f)
+          print(json.dumps({k:v for k,v in result.items() if k not in ("key", "version")}))
+          PY

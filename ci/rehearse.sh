@@ -12,8 +12,9 @@ cleanup() {
 }
 trap cleanup EXIT
 unset PYTHONPATH
-uv build --python "$py" --sdist --out-dir "$work/dist" .
-uv build --python "$py" --wheel --out-dir "$work/dist" "$work"/dist/*.tar.gz
+sh ci/candidate.sh "$work/dist"
+sh ci/candidate.sh "$work/rebuild"
+cmp "$work"/dist/*.whl "$work"/rebuild/*.whl
 install_wheel() {
     uv venv --python "$py" "$work/$1"
     uv pip install --python "$work/$1/bin/python" "$2" 'Django==5.2.20' 'psycopg[binary]' boto3

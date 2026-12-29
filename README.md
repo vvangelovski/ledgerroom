@@ -82,7 +82,7 @@ by tenant and event ID at the receiver. A crash after sending can cause
 redelivery. See [worker policies](docs/workers.md) and
 [verification against independent checkpoints](docs/recovery.md#verify-local-data-against-an-independent-checkpoint).
 
-[Optional S3 archive](docs/archive.md) verifies event bytes and retention before saving a version-specific receipt. [Audit and recover receipts](docs/archive.md#audit-and-recover-receipts) with Django management commands. Tested with RustFS in Podman and simulated S3. [Live AWS verification](docs/aws-sandbox.md) is pending.
+[Optional S3 archive](docs/archive.md) verifies event bytes and retention before saving a version-specific receipt. [Audit and recover receipts](docs/archive.md#audit-and-recover-receipts) with Django management commands. Tested with RustFS in Podman and simulated S3. A [live AWS S3 sandbox check](docs/aws-sandbox.md) verified a synthetic write, retry and version-specific read.
 
 [Design decisions and limits](docs/design.md) · [Roomkit](https://github.com/vvangelovski/django-roomkit)
 
