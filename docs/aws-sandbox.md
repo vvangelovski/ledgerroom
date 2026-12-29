@@ -83,7 +83,7 @@ Run from the repository root with the real profile, region, account and
 bucket supplied through the four shell variables. No access keys in commands.
 
 ```sh
-python -m pip install ./dist/b3/ledgerroom-0.1.0b3-py3-none-any.whl 'boto3>=1.36,<2'
+python -m pip install ./dist/b4/ledgerroom-0.1.0b4-py3-none-any.whl 'boto3>=1.36,<2'
 python -I ci/aws_s3.py --profile "$PROFILE" --region "$REGION" --account "$ACCOUNT" --bucket "$BUCKET"
 ```
 

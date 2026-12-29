@@ -1,0 +1,109 @@
+diff --git a/ledgerroom/django/pg_worker.py b/ledgerroom/django/pg_worker.py
+index 1ea4318..8b44607 100644
+--- a/ledgerroom/django/pg_worker.py
++++ b/ledgerroom/django/pg_worker.py
+@@ -17,7 +17,8 @@ def claim(rows, policy, destination, size, now, dual):
+         WITH paused AS (
+           SELECT 1 FROM ledgerroom_destinationpause WHERE destination=%s AND until > %s
+         ), heads AS (
+-          SELECT q.record_id, q.attempts >= %s AS exhausted
++          SELECT q.record_id, q.attempts >= %s AS exhausted,
++                 r.tenant,r.stream,r.revision,r.event_id,r.kind,r.body,r.envelope_schema
+           FROM {table} q JOIN ledgerroom_record r ON r.id=q.record_id
+           WHERE NOT EXISTS (SELECT FROM paused)
+             AND q.dead_at IS NULL AND (q.available_at IS NULL OR q.available_at<=%s)
+@@ -34,12 +35,13 @@ def claim(rows, policy, destination, size, now, dual):
+             lease=CASE WHEN NOT h.exhausted THEN %s::uuid END,
+             available_at=CASE WHEN NOT h.exhausted THEN %s::timestamptz END
+           FROM heads h WHERE q.record_id=h.record_id
+-          RETURNING q.record_id,q.attempts,h.exhausted
++          RETURNING q.record_id,q.attempts,h.exhausted,
++                    h.tenant,h.stream,h.revision,h.event_id,h.kind,h.body,h.envelope_schema
+         )
+-        SELECT EXISTS(SELECT FROM paused), x.record_id,x.attempts,x.exhausted,
+-               r.tenant,r.stream,r.revision,r.event_id,r.kind,r.body,r.envelope_schema
+-        FROM (VALUES(1)) marker(n) LEFT JOIN claimed x ON true
+-        LEFT JOIN ledgerroom_record r ON r.id=x.record_id ORDER BY x.record_id
++        SELECT false, claimed.* FROM claimed
++        UNION ALL
++        SELECT true,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM paused
++        ORDER BY 2
+         """,
+             [
+                 destination,
+@@ -54,7 +56,7 @@ def claim(rows, policy, destination, size, now, dual):
+             ],
+         )
+         result = c.fetchall()
+-    if result[0][0]:
++    if result and result[0][0]:
+         return None
+     items = []
+     for _, pk, attempts, dead, *fields in result:
+diff --git a/ledgerroom/django/store.py b/ledgerroom/django/store.py
+index ae9e261..5a0432b 100644
+--- a/ledgerroom/django/store.py
++++ b/ledgerroom/django/store.py
+@@ -53,7 +53,15 @@ def _insert_postgres(db, event, dual, *, skip_duplicates=False):
+         if dual
+         else ""
+     )
+-    sent_id = "(SELECT record_id FROM sent)" if dual else "(SELECT id FROM added)"
++    extra = "LEFT JOIN sent ON true" if dual else ""
++    sent_id = "sent.record_id" if dual else "added.id"
++    predecessor = (
++        ""
++        if event.revision == 1
++        else """AND EXISTS (
++        SELECT 1 FROM ledgerroom_record WHERE tenant=%s AND stream=%s AND revision=%s
++    )"""
++    )
+     with db.cursor() as cursor:
+         cursor.execute(
+             f"""WITH mode AS (SELECT dual FROM ledgerroom_outboxmode WHERE id=1),
+@@ -61,18 +69,15 @@ def _insert_postgres(db, event, dual, *, skip_duplicates=False):
+                 INSERT INTO ledgerroom_record
+                     (tenant, stream, revision, event_id, kind, body, envelope_schema)
+                 SELECT %s, %s, %s, %s, %s, %s, 1
+-                WHERE (SELECT dual FROM mode) = %s AND (%s = 1 OR EXISTS (
+-                    SELECT 1 FROM ledgerroom_record
+-                    WHERE tenant = %s AND stream = %s AND revision = %s
+-                ))
++                WHERE (SELECT dual FROM mode) = %s {predecessor}
+                 {"ON CONFLICT DO NOTHING" if skip_duplicates else ""}
+                 RETURNING id
+              ){send}, queued AS (
+             INSERT INTO ledgerroom_pending
+                 (record_id, attempts, archive_failures, archive_only)
+             SELECT id, 0, 0, %s FROM added RETURNING record_id)
+-            SELECT (SELECT dual FROM mode), (SELECT id FROM added),
+-                   (SELECT record_id FROM queued), {sent_id}""",
++            SELECT mode.dual, added.id, queued.record_id, {sent_id}
++            FROM mode LEFT JOIN added ON true LEFT JOIN queued ON true {extra}""",
+             [
+                 event.tenant,
+                 event.stream,
+@@ -81,14 +86,18 @@ def _insert_postgres(db, event, dual, *, skip_duplicates=False):
+                 event.kind,
+                 event.body,
+                 dual,
+-                event.revision,
+-                event.tenant,
+-                event.stream,
+-                event.revision - 1,
++                *(
++                    [event.tenant, event.stream, event.revision - 1]
++                    if predecessor
++                    else []
++                ),
+                 dual,
+             ],
+         )
+-        actual, record, pending, sent = cursor.fetchone()
++        result = cursor.fetchone()
++        if result is None:
++            return None
++        actual, record, pending, sent = result
+     if actual is None:
+         return None
+     if actual != dual:

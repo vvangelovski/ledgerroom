@@ -17,10 +17,11 @@ synthetic data. You can run the tutorials without credentials.
 | A file import must succeed as a unit | [Import and retry](imports.md) |
 | A production queue is growing | [Capacity planning](performance.md) |
 | Another history library already owns the data | [Stage a migration](migration.md) |
+| A single-event receiver needs more throughput | [Prefetch](prefetch.md) |
 | A worker may crash after a successful external request | [Recover a partial delivery](batches.md) |
 | A dashboard must catch up without reading every event again | [Projections](projections.md) and [paging](streams.md) |
 | The meaning of a field changed last year | [Read multiple schema versions](schemas.md) |
-| A worker is stuck or users see duplicate effects | [Diagnose a failure](troubleshooting.md) |
+| A worker is stuck or users see duplicate effects | [Read queue evidence](diagnostics.md) and [diagnose a failure](troubleshooting.md) |
 | An operator needs evidence after database loss | [Archive versions](archive.md) and [restore from a checkpoint](recovery.md) |
 | Audit every update, including direct SQL | [Compare capture strategies](alternatives.md) |
 

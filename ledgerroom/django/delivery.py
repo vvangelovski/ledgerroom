@@ -240,7 +240,9 @@ def _portable(rows, policy, destination, size):
     return items
 
 
-def deliver(store, send, limit, archiving, policy, stopped=None, *, batch_size=None):
+def deliver(
+    store, send, limit, archiving, policy, stopped=None, *, batch_size=None, prefetch=1
+):
     from . import pg_worker
     from django.db.models.signals import pre_delete, post_delete
 
@@ -268,7 +270,7 @@ def deliver(store, send, limit, archiving, policy, stopped=None, *, batch_size=N
         if stopped and stopped():
             break
         started = timezone.now()
-        size = min(limit, batch_size or 1)
+        size = min(limit, batch_size or prefetch)
         claimed = (
             pg_worker.claim(rows, policy, destination, size, started, configured_mode())
             if pg
@@ -287,11 +289,15 @@ def deliver(store, send, limit, archiving, policy, stopped=None, *, batch_size=N
         if not items:
             continue
 
-        def owned_jobs(items=items):
-            return rows.filter(
-                Q.create([Q(pk=i.pk, lease=i.lease) for i in items], connector=Q.OR)
+        if prefetch > 1:
+            successes, halt = _individual(
+                rows, items, policy, send, stats, started, stopped, extra
             )
-
+            if successes:
+                _ack(rows, successes, started, stats, fast_ack, None)
+            if halt:
+                break
+            continue
         try:
             events = tuple(i.record.event() for i in items)
             result = send(events if batch_size else events[0])
@@ -300,29 +306,81 @@ def deliver(store, send, limit, archiving, policy, stopped=None, *, batch_size=N
         except Exception as exc:
             now = timezone.now()
             if policy and _unavailable(exc, archiving, extra):
-                _outage(owned_jobs(), policy, destination, stats, now, len(items))
+                _outage(
+                    _owned(rows, items), policy, destination, stats, now, len(items)
+                )
                 break
             with transaction.atomic(using=store.using):
                 _failed(rows, items, policy, archiving, stats, now)
             if not policy:
                 raise
             continue
-        if fast_ack:
-            deleted = pg_worker.ack(rows, items, started)
-        else:
-            with transaction.atomic(using=store.using):
-                deleted, _ = owned_jobs().delete()
-                if deleted:
-                    if archiving:
-                        ArchiveReceipt.objects.using(store.using).create(
-                            record_id=items[0].pk, **receipt
-                        )
-                    DestinationPause.objects.using(store.using).filter(
-                        destination=destination, until__lte=started
-                    ).delete()
-        stats["lost"] += len(items) - deleted
-        stats["delivered"] += deleted
+        _ack(rows, items, started, stats, fast_ack, receipt if archiving else None)
     return stats
+
+
+def _owned(rows, items):
+    if not items:
+        raise ValueError("Expected nonempty lease set")
+    return rows.filter(
+        Q.create([Q(pk=i.pk, lease=i.lease) for i in items], connector=Q.OR)
+    )
+
+
+def _ack(rows, items, started, stats, fast_ack, receipt):
+    from . import pg_worker
+
+    if fast_ack:
+        deleted = pg_worker.ack(rows, items, started)
+    else:
+        with transaction.atomic(using=rows.db):
+            deleted, _ = _owned(rows, items).delete()
+            if deleted:
+                if receipt is not None:
+                    ArchiveReceipt.objects.using(rows.db).create(
+                        record_id=items[0].pk, **receipt
+                    )
+                DestinationPause.objects.using(rows.db).filter(
+                    destination="archive" if receipt is not None else "send",
+                    until__lte=started,
+                ).delete()
+    stats["lost"] += len(items) - deleted
+    stats["delivered"] += deleted
+
+
+def _release(rows, items, stats):
+    if items:
+        released = _owned(rows, items).update(
+            lease=None, available_at=None, attempts=F("attempts") - 1
+        )
+        stats["lost"] += len(items) - released
+
+
+def _individual(rows, items, policy, send, stats, started, stopped, extra):
+    """Independent callbacks on leased heads. Only successes share an ack."""
+    deadline = started + timedelta(seconds=policy.lease_seconds)
+    successes = []
+    for i, item in enumerate(items):
+        if (stopped and stopped()) or timezone.now() >= deadline:
+            _release(rows, items[i:], stats)
+            return successes, True
+        try:
+            send(item.record.event())
+        except Exception as exc:
+            now = timezone.now()
+            if _unavailable(exc, False, extra):
+                _outage(
+                    _owned(rows, items[i:]), policy, "send", stats, now, len(items) - i
+                )
+                return successes, True
+            _failed(rows, [item], policy, False, stats, now)
+        except BaseException:
+            # The interrupted callback may have committed. Keep its lease.
+            _release(rows, items[i + 1 :], stats)
+            raise
+        else:
+            successes.append(item)
+    return successes, False
 
 
 def metrics(using="default", destination=None):

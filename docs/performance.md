@@ -101,3 +101,45 @@ Short, stable identifiers can save space in both indexes and rows. Preserve
 uniqueness across a tenant. Never truncate existing IDs, change the identity
 of an archived fact or infer capacity from a synthetic two-byte body.
 For failure handling use [the troubleshooting guide](troubleshooting.md).
+
+## Test prepared statements on PostgreSQL
+
+Start on a staging connection using Django with psycopg 3. Keep one worker
+process alive long enough to reuse its connection. Compare the same workload
+before and after setting these Django database options in a test settings
+module. Preserve the existing options.
+
+```python
+options = DATABASES["default"].setdefault("OPTIONS", {})
+options.update(server_side_binding=True, prepare_threshold=2)
+```
+
+This changes query handling for **every query on that alias**. Ledgerroom
+never sets these options itself. Check your driver, connection pool and
+application SQL together. Use a direct session for the first trial. Check
+that the pool supports prepared statements before using it with transaction
+pooling. Test a reconnect and a deployment. Restore the prior options and
+recycle connections if latency or compatibility regresses.
+
+Measure warm and cold latency separately. A warm plan can reduce repeated
+planning costs. A generic plan can also perform poorly for uneven tenant
+sizes. Compare p95 and p99 alongside medians. Do not infer the speed of a
+business command from a profile of one SQL statement.
+
+## Pick an experiment from the symptom
+
+- High claim latency with short callbacks — compare [prefetch](prefetch.md)
+  at 1, 4, 8 and 16. Keep the lease comfortably longer than the group.
+- Excessive WAL during queue churn — collect [relation statistics](diagnostics.md).
+  In the PostgreSQL 16 test a BRIN index with lower fillfactor reduced WAL
+  but made the next retry lookup much slower. The default remains B-tree.
+- High write latency — compare an ordinary savepoint with a command that
+  owns the entire [atomic transaction](imports.md). Include conflict tests.
+- A full history read dominates latency — use a bounded prefix or resume a
+  [projection](projections.md). Separate JSON costs from SQL and network time.
+
+## Compare with the applications
+
+The [b4 study](../benchmarks/m46-50/README.md) reports serial action latency,
+concurrent throughput and time until receivers accept queued events. Use
+the same connection settings on both sides when comparing adapters.

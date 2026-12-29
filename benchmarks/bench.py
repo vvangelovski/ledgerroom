@@ -52,6 +52,9 @@ settings.configure(
         "default": dict(
             ENGINE="django.db.backends.postgresql",
             HOST="127.0.0.1",
+            OPTIONS={"server_side_binding": True, "prepare_threshold": 2}
+            if os.getenv("LR_PREPARE")
+            else {},
             PORT=os.environ["PGPORT"],
             NAME=os.environ["PGDATABASE"],
             USER="postgres",
@@ -89,7 +92,9 @@ elif mode == "es":
 elif mode == "ledger":
     from ledgerroom import __version__
 
-    if os.getenv("M45"):
+    if os.getenv("M50"):
+        assert __version__ == "0.1.0" + os.getenv("LR_VERSION", "b4")
+    elif os.getenv("M45"):
         assert (
             __version__
             == {"1": "0.1.0b2", "b1": "0.1.0b1", None: "0.1.0b3"}[os.getenv("BEFORE")]
@@ -126,7 +131,8 @@ def capture(sender, instance, **kw):
     if mode == "ledger":
         append = (
             store.append_in_transaction
-            if os.getenv("M45") and not os.getenv("BEFORE")
+            if (os.getenv("M45") and not os.getenv("BEFORE"))
+            or (os.getenv("M50") and os.getenv("LR_VERSION", "b4") in ("b3", "b4"))
             else store.append
         )
         append(Entry(tenant, stream, j.revision, f"event/{e.pk}", "action.v1", body))
@@ -386,7 +392,9 @@ print(
         dict(
             app=app,
             probes=probes() if faults else None,
-            mode=("b1" if os.getenv("BEFORE") == "b1" else "b2")
+            mode=os.environ["LR_LABEL"]
+            if os.getenv("M50")
+            else ("b1" if os.getenv("BEFORE") == "b1" else "b2")
             if os.getenv("BEFORE") and os.getenv("M45")
             else "previous"
             if os.getenv("BEFORE") and os.getenv("M38")
@@ -399,7 +407,8 @@ print(
             serial=serial,
             parallel=parallel,
             p50=statistics.median(latencies),
-            p95=statistics.quantiles(latencies, n=100)[94],
+            p95=statistics.quantiles(latencies, n=100, method="inclusive")[94],
+            p99=statistics.quantiles(latencies, n=100, method="inclusive")[98],
             read_ms=read_ms,
             bytes_per_action=growth / (2 * len(latencies)),
         )

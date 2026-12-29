@@ -1,8 +1,10 @@
 # Ledgerroom 0.1.0b1 on two Django applications
 
-[Latest comparison of b3, both earlier betas and four controls](m39-45/README.md)
+[Latest comparison of b4, three earlier betas and four controls](m46-50/README.md)
 
-[Latest comparison of worker strategies and queue storage](m35-38/README.md)
+[Comparison of b3, both earlier betas and four controls](m39-45/README.md)
+
+[Comparison of worker strategies and queue storage](m35-38/README.md)
 
 [Updated M32–M34 comparison](m32-34/README.md) includes the optimized PostgreSQL path, durable delivery and million-row recovery. The figures below are the original baseline.
 

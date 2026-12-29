@@ -109,6 +109,8 @@ Run `sh examples/history/podman.sh postgresql benchmark` with the example depend
 
 For a transport with its own exception hierarchy, configure a narrow set such as `LEDGERROOM_OUTAGE_EXCEPTIONS = ["myapp.transport.ServiceOffline"]`. Only sender callbacks use this extension. Do not include errors that indicate a malformed event. The worker logs a warning from ledgerroom.delivery after three consecutive pauses. See [operations](operations.md) for alerting and recovery.
 
+See [individual callbacks with prefetch](prefetch.md) and the [read-only diagnostic command](diagnostics.md).
+
 ## Adaptive polling
 
 For bursty traffic, try `python manage.py ledger_outbox work --loop --adaptive --idle-seconds 8`.

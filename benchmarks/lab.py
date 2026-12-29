@@ -22,6 +22,12 @@ settings.configure(
         "default": dict(
             ENGINE="django.db.backends.postgresql",
             NAME="ledgerroom_lab",
+            OPTIONS=dict(
+                server_side_binding=True,
+                prepare_threshold=2,
+            )
+            if os.getenv("LAB_PREPARED")
+            else {},
             HOST="127.0.0.1",
             PORT=os.environ["PGPORT"],
             USER="postgres",
@@ -62,7 +68,10 @@ def soak():
         )
         db.append_many(items)
         received = []
-        db.work_batch(send=received.extend)
+        if os.getenv("M50") and i % 3:
+            db.work(send=received.append, prefetch=8 if i % 3 == 1 else 1)
+        else:
+            db.work_batch(send=received.extend)
         assert set(received) == set(items) and len(received) == 8
         assert list(iter_events(db, str(i % 8), "job", after=i - 1)) == [items[i % 8]]
         samples.append((time.monotonic() - t) * 1000)
@@ -117,7 +126,7 @@ def ingest():
             Event("r", "s", i, str(i), "x", '{"units":2}')
             for i in range(start, min(start + 500, n + 1))
         )
-    for trial in range(1, 8):
+    for trial in range(1, 12 if os.getenv("M50") else 8):
         for bulk in [False, True] if trial % 2 else [True, False]:
             sample = [
                 Event(f"b{trial}{bulk}", "s", i, str(i), "x", "{}")
@@ -168,7 +177,7 @@ def reader():
         fold_s=full,
         resume_s=resume,
     )
-    if trial == 7:
+    if trial == (11 if os.getenv("M50") else 7):
         tracemalloc.start()
         assert sum(1 for _ in iter_events(db, "r", "s")) == n
         emit(version=__version__, rows=n, peak_bytes=tracemalloc.get_traced_memory()[1])
@@ -359,3 +368,72 @@ def backlog():
 
 if sys.argv[1] == "backlog":
     backlog()
+
+
+def churn():
+    """Synthetic layout comparison in a disposable PostgreSQL 16 cluster."""
+    n = int(os.getenv("CHURN_ROWS", "100000"))
+    with connection.cursor() as c:
+        for trial in range(1, 4):
+            variants = [("btree", 100), ("btree", 75), ("brin", 75)]
+            for index, fill in variants[trial:] + variants[:trial]:
+                c.execute(f"""CREATE TABLE jobs (LIKE ledgerroom_pending INCLUDING DEFAULTS,
+                PRIMARY KEY(record_id)) WITH (fillfactor={fill})""")
+                c.execute(
+                    f"CREATE INDEX due ON jobs USING {index}(available_at) WHERE available_at IS NOT NULL"
+                )
+                for cycle in range(3):
+                    c.execute("SELECT pg_current_wal_insert_lsn()")
+                    lsn = c.fetchone()[0]
+                    t = time.perf_counter()
+                    c.execute(
+                        """INSERT INTO jobs(record_id,attempts,archive_only,archive_failures)
+                    SELECT n,0,false,0 FROM generate_series(1,%s) n""",
+                        [n],
+                    )
+                    c.execute("""UPDATE jobs SET attempts=attempts+1,lease=gen_random_uuid(),
+                    available_at=now()+interval '60 seconds'""")
+                    c.execute(
+                        "UPDATE jobs SET lease=NULL, available_at=now()+record_id*interval '1 second' WHERE record_id%20=0"
+                    )
+                    c.execute("DELETE FROM jobs WHERE lease IS NOT NULL")
+                    change = time.perf_counter() - t
+                    c.execute("ANALYZE jobs")
+                    timings = []
+                    for _ in range(10):
+                        t = time.perf_counter()
+                        c.execute(
+                            "SELECT record_id FROM jobs WHERE available_at IS NOT NULL ORDER BY available_at LIMIT 1"
+                        )
+                        assert c.fetchone() == (20,)
+                        timings.append(1000 * (time.perf_counter() - t))
+                    c.execute("DELETE FROM jobs")
+                    assert c.rowcount == n // 20
+                    c.execute("SELECT pg_stat_force_next_flush()")
+                    c.execute(
+                        """SELECT pg_total_relation_size('jobs'),pg_relation_size('due'),
+                    pg_wal_lsn_diff(pg_current_wal_insert_lsn(),%s),n_tup_hot_upd,n_tup_upd
+                    FROM pg_stat_user_tables WHERE relid='jobs'::regclass""",
+                        [lsn],
+                    )
+                    total, idx, wal, hot, updates = c.fetchone()
+                    emit(
+                        trial=trial,
+                        cycle=cycle + 1,
+                        index=index,
+                        fillfactor=fill,
+                        rows=n,
+                        allocated=total,
+                        index_bytes=idx,
+                        wal=int(wal),
+                        hot=hot,
+                        updates=updates,
+                        change_s=change,
+                        lookup_ms=statistics.median(timings),
+                    )
+                    c.execute("VACUUM (TRUNCATE FALSE) jobs")
+                c.execute("DROP TABLE jobs")
+
+
+if sys.argv[1] == "churn":
+    churn()

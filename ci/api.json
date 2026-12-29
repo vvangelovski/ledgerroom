@@ -28,7 +28,7 @@
   "ledgerroom.django.store.DjangoStore.archive": "(self, backend, limit=100)",
   "ledgerroom.django.store.DjangoStore.drain": "(self, send, limit=100)",
   "ledgerroom.django.store.DjangoStore.read": "(self, tenant, stream)",
-  "ledgerroom.django.store.DjangoStore.work": "(self, *, send=None, archive=None, limit=100, policy=None, stopped=None)",
+  "ledgerroom.django.store.DjangoStore.work": "(self, *, send=None, archive=None, limit=100, policy=None, stopped=None, prefetch=1)",
   "ledgerroom.django.store.DjangoStore.work_batch": "(self, *, send, size=16, limit=100, policy=None, stopped=None)",
   "ledgerroom.projections.MemorySnapshots": "()",
   "ledgerroom.projections.Projection": "(name, version, initial, reduce)",

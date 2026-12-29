@@ -5,7 +5,7 @@
 Record business events alongside Django writes, replay them in order and
 deliver them after commit. The Python core also runs without Django.
 
-**0.1.0b3 · unpublished candidate** · Python 3.12+ · [Documentation](docs/README.md) · [Upgrade guide](docs/release.md)
+**0.1.0b4 · unpublished candidate** · Python 3.12+ · [Documentation](docs/README.md) · [Upgrade guide](docs/release.md)
 
 Choose Ledgerroom when you can name the business action and need to
 recover it later. For example, record who requested a repair and which
@@ -49,6 +49,8 @@ determines whether an administrator can remove an archived version.
 
 | I want to… | Start here |
 | --- | --- |
+| Deliver individual events efficiently | [Prefetch and lease sizing](docs/prefetch.md) |
+| Investigate a slow queue | [Read-only diagnostics](docs/diagnostics.md) |
 | Import a file atomically or retry a command | [Inspection import](docs/imports.md) |
 | Size a queue or migrate from a history package | [Capacity](docs/performance.md) and [migration](docs/migration.md) |
 | Read long streams, resume rebuilds or check queue health | [Operations walkthrough](docs/streams.md) |
@@ -101,7 +103,7 @@ by tenant and event ID at the receiver. A crash after sending can cause
 redelivery. See [worker policies](docs/workers.md) and
 [verification against independent checkpoints](docs/recovery.md#verify-local-data-against-an-independent-checkpoint).
 
-[Optional S3 archive](docs/archive.md) verifies event bytes and retention before saving a version-specific receipt. [Audit and recover receipts](docs/archive.md#audit-and-recover-receipts) with Django management commands. Tested with RustFS in Podman and simulated S3. The archived 0.1.0b1 [live AWS S3 sandbox check](docs/aws-sandbox.md) verified a synthetic write, retry and version-specific read.
+[Optional S3 archive](docs/archive.md) verifies event bytes and retention before saving a version-specific receipt. [Audit and recover receipts](docs/archive.md#audit-and-recover-receipts) with Django management commands. Tested with RustFS in Podman and simulated S3. The archived 0.1.0b3 [live AWS S3 sandbox check](docs/aws-sandbox.md) verified a synthetic write, retry and version-specific read.
 
 [Design decisions and limits](docs/design.md) · [Roomkit](https://github.com/vvangelovski/django-roomkit)
 

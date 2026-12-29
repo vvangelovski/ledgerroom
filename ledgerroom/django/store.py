@@ -224,10 +224,25 @@ class DjangoStore:
             backend.preflight()
         return deliver(self, backend.store, limit, True, None)["delivered"]
 
-    def work(self, *, send=None, archive=None, limit=100, policy=None, stopped=None):
+    def work(
+        self,
+        *,
+        send=None,
+        archive=None,
+        limit=100,
+        policy=None,
+        stopped=None,
+        prefetch=1,
+    ):
         """Process up to limit attempts with leases and persistent retry state."""
         from .delivery import RetryPolicy
 
+        if (
+            type(prefetch) is not int
+            or not 1 <= prefetch <= 128
+            or (archive is not None and prefetch != 1)
+        ):
+            raise ValueError("Prefetch requires a sender and a size from 1 to 128")
         if (send is None) == (archive is None):
             raise ValueError("Choose one destination")
         if hasattr(archive, "preflight"):
@@ -239,6 +254,7 @@ class DjangoStore:
             archive is not None,
             policy or RetryPolicy(),
             stopped,
+            prefetch=prefetch,
         )
 
     def work_batch(self, *, send, size=16, limit=100, policy=None, stopped=None):

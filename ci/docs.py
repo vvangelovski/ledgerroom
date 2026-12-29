@@ -12,6 +12,8 @@ if not __debug__:
 for filename in (
     "README.md",
     "docs/start.md",
+    "docs/prefetch.md",
+    "docs/diagnostics.md",
     "docs/imports.md",
     "docs/migration.md",
     "docs/performance.md",

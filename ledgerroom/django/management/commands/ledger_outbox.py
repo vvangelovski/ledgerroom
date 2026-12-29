@@ -37,6 +37,11 @@ class Command(BaseCommand):
             help="Back off from 250 ms to the configured idle limit after empty polls",
         )
         parser.add_argument("--idle-seconds", type=int)
+        parser.add_argument(
+            "--prefetch",
+            type=int,
+            help="Lease 1–128 heads for individual sender callbacks",
+        )
         parser.add_argument("--limit", type=int)
         parser.add_argument(
             "--batch-size",
@@ -51,6 +56,16 @@ class Command(BaseCommand):
         if action != "work" and limit is not None:
             raise CommandError("Only work accepts --limit")
         size = options["batch_size"]
+        prefetch = options["prefetch"]
+        if prefetch is not None and (
+            action != "work"
+            or size is not None
+            or options["destination"] == "archive"
+            or not 1 <= prefetch <= 128
+        ):
+            raise CommandError(
+                "Use --prefetch 1 to 128 for individual sender work only"
+            )
         if size is not None and (
             action != "work"
             or not 1 <= size <= 128
@@ -120,6 +135,8 @@ class Command(BaseCommand):
                     send = None
                 else:
                     factory = None
+            if prefetch and factory:
+                raise CommandError("Prefetch requires a sender")
             if bool(factory) == bool(send):
                 raise CommandError("Configure exactly one destination")
             if limit is not None and limit < 1:
@@ -137,6 +154,8 @@ class Command(BaseCommand):
                     policy=policy,
                     limit=limit or 100,
                 )
+                if prefetch:
+                    batch["prefetch"] = prefetch
                 if size:
                     batch.pop("archive")
                     batch["size"] = size

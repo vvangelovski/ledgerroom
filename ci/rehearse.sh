@@ -45,8 +45,9 @@ if [ "${1:-}" = postgres ]; then
         sleep 1
     done
 fi
-for version in 7 9 beta b1 10; do
+for version in 7 9 beta b1 10 b3; do
     case "$version" in
+        b3) ref=8b5da3dda2d7d923b209e4762cb7be39608ea13e ;;
         10) ref=26ed0e1e3b09dbaa6a7db5a9a17f2f67bb0efa99 ;;
         b1) ref=8d99e1a0ac6e0105672739a918a3684e0a462028 ;;
         beta) ref=fc227ca990e944334524c06c0cd0a1a63fab4cfb ;;
@@ -65,6 +66,7 @@ for version in 7 9 beta b1 10; do
         new="$work/candidate/bin/python"
         app="$root/ci/consumer.py"
         if [ "$version" = beta ] || [ "$version" = b1 ]; then version=9; fi
+        if [ "$version" = b3 ]; then version=10; fi
         echo "Upgrade baseline $ref"
         "$old" -I "$app" seed sqlite3 "$version"
         cp orders backup

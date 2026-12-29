@@ -53,9 +53,10 @@ jobs:
           python benchmarks/report.py | diff - benchmarks/m32-34/measurements.md
           python benchmarks/report.py benchmarks/m35-38 | diff - benchmarks/m35-38/measurements.md
           python benchmarks/campaign.py | diff - benchmarks/m39-45/measurements.md
+          python benchmarks/release_report.py | diff - benchmarks/m46-50/measurements.md
           sh benchmarks/lab.sh restart
           INDEX_ROWS=1000 python benchmarks/indexes.py
-          M45=1 SQL_PROFILE=1 BATCH=16 DELIVERY=4 sh benchmarks/run.sh
+          M50=1 SQL_PROFILE=1 BATCH=16 DELIVERY=4 sh benchmarks/run.sh
           SCALE=100,1000 sh benchmarks/run.sh
   compatibility:
     runs-on: ubuntu-24.04

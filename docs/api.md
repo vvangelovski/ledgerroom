@@ -1,6 +1,6 @@
 # Beta API baseline
 
-Version 0.1.0b3 is a prerelease. The [candidate contract](../ci/api.json)
+Version 0.1.0b4 is a prerelease. The [candidate contract](../ci/api.json)
 records import paths, callable parameter names, order, defaults and keyword
 boundaries. CI checks the installed wheel against this file. Changes require
 an explicit review and changelog entry. During beta, preserve these call
@@ -53,6 +53,14 @@ to validate and convert older payloads.
  The four identifiers are
 nonempty Unicode strings of at most 128 characters without NUL. The
 [standalone tutorial](adoption.md) shows a transactional write.
+
+## Sender work
+
+`DjangoStore.work(send=callback, prefetch=1, limit=100)` keeps one claim
+per callback by default. With prefetch from 2 through 128, individual
+callbacks share a claim group and successful acknowledgements. Read the
+[lease and crash contract](prefetch.md) before enabling it. Archives retain
+single-item handling. [ledger_diagnose](diagnostics.md) inspects queue state.
 
 ## Settings and checks
 

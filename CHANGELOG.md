@@ -1,5 +1,11 @@
 # Development changes
 
+## 0.1.0b4 (unpublished candidate)
+
+- Opt in to [prefetch](docs/prefetch.md) for individual sender callbacks. The default remains one claim per callback.
+- Inspect queues and PostgreSQL storage with [ledger_diagnose](docs/diagnostics.md).
+- Reuse JSON encoders for small events. Schema 1, migration 0010 and database defaults remain unchanged.
+
 ## 0.1.0b3 (unpublished candidate)
 
 - Add bounded atomic imports to DjangoStore and MemoryStore. See [the import drill](docs/imports.md).

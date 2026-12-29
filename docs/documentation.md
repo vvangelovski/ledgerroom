@@ -27,6 +27,8 @@ local search index. No deployment or cloud account is needed.
 | [Migration boundary](migration.md) | A historical opening and a live event yield one notification intent |
 | [Bulk import](imports.md) | No partial writes or duplicate jobs after retry |
 | [Capacity calculation](performance.md) | A recovery deadline determines the required effect rate |
+| [Prefetch](prefetch.md) | One receiver rejection leaves two successful jobs acknowledged |
+| [Diagnostics](diagnostics.md) | A dead letter produces an actionable recommendation |
 | [Inspection](start.md) | An identical retry preserves one event and conflicting writes fail |
 | [First delivery](first-delivery.md) | Rollback leaves no work, then one committed delivery succeeds |
 | [Existing model](adoption.md) | The model and event share a transaction |

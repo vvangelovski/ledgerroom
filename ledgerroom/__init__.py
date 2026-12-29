@@ -10,6 +10,9 @@ from threading import Lock
 from typing import Protocol
 
 
+# Encoder options are constant. Each encode call owns its traversal state.
+_canonical = json.JSONEncoder(sort_keys=True, allow_nan=False, separators=(",", ":"))
+_compact = json.JSONEncoder(allow_nan=False, separators=(",", ":"))
 _frozen = getattr(builtins, "frozendict", MappingProxyType)
 type Json = None | bool | int | float | str | list[Json] | dict[str, Json]
 type FrozenJson = (
@@ -35,7 +38,7 @@ def _plain(value):
     return value
 
 
-__version__ = "0.1.0b3"
+__version__ = "0.1.0b4"
 __all__ = [
     "Event",
     "Store",
@@ -82,7 +85,7 @@ class Event:
             revision,
             event_id,
             kind,
-            json.dumps(_plain(payload), allow_nan=False, separators=(",", ":")),
+            _compact.encode(_plain(payload)),
         )
 
     @property
@@ -105,12 +108,7 @@ class Event:
         object.__setattr__(
             self,
             "body",
-            json.dumps(
-                json.loads(self.body),
-                sort_keys=True,
-                allow_nan=False,
-                separators=(",", ":"),
-            ),
+            _canonical.encode(json.loads(self.body)),
         )
 
         # The normalized body is ASCII JSON. Quoting it again at most

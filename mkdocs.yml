@@ -35,6 +35,7 @@ nav:
       - Integrate an existing model: adoption.md
   - Develop:
       - Atomic imports: imports.md
+      - Prefetch and lease sizing: prefetch.md
       - Batches and partial success: batches.md
       - Read long streams: streams.md
       - Build projections: projections.md
@@ -42,6 +43,7 @@ nav:
   - Operate:
       - Capacity and tuning: performance.md
       - Migration paths: migration.md
+      - Queue diagnostics: diagnostics.md
       - Diagnose a failure: troubleshooting.md
       - Workers and retries: workers.md
       - Deployment and monitoring: operations.md

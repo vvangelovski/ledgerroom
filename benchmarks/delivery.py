@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter, sleep
 from uuid import uuid4
 import json
+import statistics
 import os
 
 from django.db import connection, connections, transaction
@@ -106,6 +107,7 @@ def measure(mode, app, trial, new, cycle, steps, model, count):
                     send=lambda e: send(e.event_id, e.stream, e.revision, e.body),
                     limit=limit,
                     policy=policy,
+                    **({"prefetch": 16} if os.getenv("LR_PREFETCH") else {}),
                 )
             else:
                 control(send, limit)
@@ -178,15 +180,28 @@ def measure(mode, app, trial, new, cycle, steps, model, count):
         result[f"produce{threads}"] = count * len(steps) / (perf_counter() - start)
         depth = pending()
         assert depth == count * (len(steps) + (app == "procurement"))
+        completed = []
         start = perf_counter()
+
+        def timed(*args, completed=completed, start=start):
+            result = accept(*args)
+            if result:
+                completed.append((perf_counter() - start) * 1000)
+            return result
+
         with ThreadPoolExecutor(threads) as pool:
             list(
                 pool.map(
-                    lambda _, limit=depth + 1: worker(accept, limit), range(threads)
+                    lambda _, limit=depth + 1, timed=timed: worker(timed, limit),
+                    range(threads),
                 )
             )
         result[f"drain{threads}"] = depth / (perf_counter() - start)
         result["backlog"] = depth
+        assert len(completed) == depth
+        quantiles = statistics.quantiles(completed, n=100, method="inclusive")
+        for q in (50, 95, 99):
+            result[f"completion{threads}_p{q}_ms"] = quantiles[q - 1]
         assert pending() == 0
         with connection.cursor() as c:
             c.execute("SELECT count(*) FROM sink")
@@ -218,4 +233,6 @@ def measure(mode, app, trial, new, cycle, steps, model, count):
             if os.getenv("M45")
             else "previous"
         )
+    if os.getenv("M50"):
+        result["mode"] = os.environ["LR_LABEL"]
     print(json.dumps(result))
