@@ -29,3 +29,11 @@ sh examples/history/podman.sh mysql
 ```
 
 The drill generates in-memory histories, kills real SQLite worker processes before and after a local file write, advances lease expiry and closes a socket peer. Redelivery after the write is expected. The Resilience workflow runs these drills twice a week and on demand with Python 3.14 and Django 6.x. The regular full job retains Python 3.12 and Django 5.2.
+
+### Weekly compatibility
+
+Run `sh ci/distribution.sh` with uv to install the source distribution twice, once per optional extra. In a disposable virtual environment with Roomkit's five-project dependencies, `sh ci/downstream.sh ../mailroom ../django-roomkit` replaces the installed Ledgerroom with this checkout and runs both consumers on SQLite. The workflow pins their commits and leaves Roomkit's published baseline untouched.
+
+The weekly workflow also runs the PostgreSQL worker benchmark and records throughput in the job summary. Compare several runs before investigating a slowdown. Shared runners vary. The Django development branch job is advisory. See the installed commit in its pip freeze output.
+
+Install `.[django,s3]` and `moto[s3]==5.2.7` in a disposable environment, then run `python -m ci.archive_emulator` to exercise the RustFS contract against Moto. The emulator tests client behavior. Only a real deployment can verify retention enforcement for that deployment.
