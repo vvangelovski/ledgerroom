@@ -6,7 +6,7 @@ from uuid import uuid4
 import logging
 from django.utils.module_loading import import_string
 from django.conf import settings
-from django.db import transaction
+from django.db import transaction, connections
 from django.db.models import Exists, OuterRef, Q, F
 from django.utils import timezone
 from .models import SendPending, Pending, ArchiveReceipt, DestinationPause, OutboxMode
@@ -117,6 +117,31 @@ def _ready(rows, now):
 
 
 def _claim(rows, policy):
+    if connections[rows.db].vendor != "postgresql":
+        return _conditional_claim(rows, policy)
+    with transaction.atomic(using=rows.db):
+        now = timezone.now()
+        item = (
+            _ready(rows, now)
+            .select_related("record")
+            .select_for_update(skip_locked=True, of=("self",))
+            .order_by("pk")
+            .first()
+        )
+        if item is None:
+            return None
+        current = rows.filter(pk=item.pk)
+        if policy and item.attempts >= policy.attempts:
+            current.update(dead_at=now, lease=None, available_at=None)
+            return "dead"
+        item.lease = uuid4()
+        item.attempts += 1
+        until = now + timedelta(seconds=policy.lease_seconds if policy else 60)
+        current.update(lease=item.lease, available_at=until, attempts=item.attempts)
+        return item
+
+
+def _conditional_claim(rows, policy):
     while True:
         now = timezone.now()
         item = _ready(rows, now).select_related("record").order_by("pk").first()

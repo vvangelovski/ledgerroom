@@ -102,3 +102,33 @@ Run `sh examples/history/podman.sh postgresql benchmark` with the example depend
 ## Sender-specific outages
 
 For a transport with its own exception hierarchy, configure a narrow set such as `LEDGERROOM_OUTAGE_EXCEPTIONS = ["myapp.transport.ServiceOffline"]`. Only sender callbacks use this extension. Do not include errors that indicate a malformed event. The worker logs a warning from ledgerroom.delivery after three consecutive pauses. See [operations](operations.md) for alerting and recovery.
+
+## PostgreSQL claims
+
+PostgreSQL locks just the ready job with FOR UPDATE SKIP LOCKED and
+commits the lease before external I/O. Earlier jobs, even locked, dead or
+delayed ones, block later revisions in that tenant, stream and queue.
+SQLite and MySQL retain conditional updates. Both paths fence acknowledgments.
+
+Run `LEDGER_BENCH_PAIR=1 sh examples/history/podman.sh postgresql claims`
+for a disposable 20,000-event comparison (2,000 streams, four workers).
+Local arm64 Podman, PostgreSQL 16.16, one run per path with a no-op sender,
+including worker startup, excluding seeding, with other local tests active:
+
+| Claim | Deliveries/s | Median claim ms | p95 ms | Django SQL calls/delivery |
+| --- | ---: | ---: | ---: | ---: |
+| Conditional | 217.5 | 6.29 | 46.42 | 7.84 |
+| Skip locked | 434.2 | 4.74 | 8.73 | 5.00 |
+
+Both delivered every ID once in revision order in this exercise. These
+figures do not predict external delivery speed or guarantee unique effects.
+SQL counts use Django execute wrappers and omit driver-level commits.
+
+For the 24-case matrix, run
+`LEDGER_BENCH_EVENTS=500 sh examples/history/podman.sh postgresql claims`.
+It prints EXPLAIN plans and compares 1/4/8 workers with and without an
+extra partial available_at index, on healthy queues and queues with 20%
+of streams blocked by dead letters or delayed retries. Omit both variables
+for the slower 20,000-event matrix. In the 500-event run four-worker skip
+locked throughput changed from 472 to 420/s (healthy) and 443 to 448/s
+(mixed) with the extra index. Keep the existing index pending stronger evidence.

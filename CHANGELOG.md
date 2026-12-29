@@ -2,6 +2,7 @@
 
 ## 0.1.0.dev1 (unreleased)
 
+- Use short SKIP LOCKED PostgreSQL claims and add an isolated comparison harness.
 - Add an optional PostgreSQL event guard and runtime privilege report.
 - Distinguish PostgreSQL event races, transaction aborts and unrelated integrity errors.
 - Migration 0005 uses exact comparisons for MySQL identifiers. See SECURITY.md before upgrading.
