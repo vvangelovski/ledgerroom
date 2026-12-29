@@ -1,21 +1,35 @@
 # AWS S3 release check
 
-Status for 0.1.0b1 is **pending**. No live calls run on push, on a
-schedule or during the release rehearsal. CI exercises the probe with
-Moto. Record a live pass before tagging or publishing.
+## Verified beta candidate
+
+On 2026-12-29, Ledgerroom 0.1.0b1 at [8d99e1a](https://github.com/vvangelovski/ledgerroom/commit/8d99e1a)
+passed [preflight](https://github.com/vvangelovski/ledgerroom/actions/runs/52523656672)
+and [live verification](https://github.com/vvangelovski/ledgerroom/actions/runs/52523795208)
+in eu-north-1. Both Linux jobs built the same wheel as the macOS
+[release rehearsal](release.md). The SHA-256 of
+`ledgerroom-0.1.0b1-py3-none-any.whl` was
+`c62698872446929e96454bf891af6611daf38f145158422c6274010020bb9423`.
+
+The write run stored one synthetic event, retried conditionally and read
+the pinned version. All three receipts matched. S3 reported COMPLIANCE
+retention until 2026-12-30 12:47:43.781 UTC. This check did not attempt
+deletion or verify lifecycle cleanup. Earlier builds of the same version
+with different hashes are outside this result. No live calls run on push,
+on a schedule or during rehearsal.
 
 ## Manual GitHub Actions check
 
 Set repository variables AWS_REGION, S3_BUCKET and AWS_ROLE_ARN from the
 sandbox stack outputs. Restrict the role to this repository's main branch
 OIDC subject and the sts.amazonaws.com audience. Use Actions → Verify AWS S3
-→ Run workflow on main. Start with preflight. Its session excludes PutObject.
+→ Run workflow on main. Enter the locally rehearsed wheel SHA-256 in wheel_sha256. Start with preflight. Its session excludes PutObject.
 Only choose write with explicit approval for the retained object and costs.
 
 The run builds a wheel from the selected main commit, prints its SHA-256
 and runs the probe in isolated Python. Record the commit, digest and run URL.
-If the digest differs from the release wheel, verify that exact artifact
-separately using the local steps below before release.
+A mismatch stops the job before role assumption. Investigate the build
+instead of substituting the runner digest. Use the same digest for write.
+Public logs omit the object key and version ID.
 
 ## Prepare the sandbox
 
@@ -41,7 +55,7 @@ Run from the repository root with the real profile, region, account and
 bucket supplied through the four shell variables. No access keys in commands.
 
 ```sh
-python -m pip install ./dist/0.1.0b1/ledgerroom-0.1.0b1-py3-none-any.whl 'boto3>=1.36,<2'
+python -m pip install ./dist/b1-repro/ledgerroom-0.1.0b1-py3-none-any.whl 'boto3>=1.36,<2'
 python -I ci/aws_s3.py --profile "$PROFILE" --region "$REGION" --account "$ACCOUNT" --bucket "$BUCKET"
 ```
 
@@ -62,7 +76,7 @@ same key and verifies the exact original version again. It does not try
 to delete a version or attest to compliance. A failed run can leave a
 locked object. Each new invocation uses a fresh event ID.
 
-Keep the JSON receipt privately with the commit, wheel SHA-256 and UTC
+For local runs, keep the JSON receipt privately with the commit, wheel SHA-256 and UTC
 run time. Publish only a redacted result. Recheck after rebuilding the
 artifact or changing the archive adapter.
 

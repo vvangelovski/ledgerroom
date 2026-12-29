@@ -1,10 +1,9 @@
 # Beta rehearsal
 
-The target version is 0.1.0b1. **Publication is on hold** until
-the [AWS S3 sandbox check](aws-sandbox.md) passes against the candidate
-wheel and the maintainer approves release. Emulator success is insufficient. The rehearsal produces no release, tag
+The 0.1.0b1 wheel passed the [AWS S3 sandbox check](aws-sandbox.md).
+**Publication is on hold** for maintainer approval. The rehearsal produces no release, tag
 or upload. It tests a wheel built from a fresh source distribution.
-Use a full Git checkout, Python 3.12, uv and Podman. The SQLite run
+Use a full Git checkout, Python 3.12, uv 0.13.8 and Podman. The SQLite run
 does not need Podman.
 
 ```sh
@@ -18,7 +17,7 @@ Ledgerroom and run the following from Ledgerroom.
 
 ```sh
 mkdir -p dist
-LEDGER_ARTIFACTS="$PWD/dist/0.1.0b1" LEDGER_ROOMKIT=../django-roomkit sh ci/rehearse.sh postgres
+LEDGER_ARTIFACTS="$PWD/dist/b1-repro" LEDGER_ROOMKIT=../django-roomkit sh ci/rehearse.sh postgres
 ```
 
 The script prints artifact hashes and removes temporary files and its
@@ -26,6 +25,22 @@ own PostgreSQL 16 container on exit. It uses Django 5.2.20. CI uses Docker.
 The [contract](../ci/api.json) and executable examples run outside the
 source tree. The maintenance suite installs the very same wheel in
 a separate environment. Delivery uses local test doubles.
+
+## Reproduce the wheel
+
+Run `sh ci/candidate.sh /tmp/ledgerroom-build-1` and repeat with a new
+directory. Compare the two wheels with `cmp`. The rehearsal does this
+automatically before installing the candidate. Use a clean checkout of
+the recorded commit. The builder pins setuptools for both steps, fixes
+ZIP timestamps with SOURCE_DATE_EPOCH and sets UTC, a fixed hash seed
+and a consistent umask. This applies to the wheel. The source tarball
+can still contain build-time metadata.
+
+Keep the successful rehearsal directory intact. Use a new directory for
+each rehearsal. Compute the digest with `shasum -a 256 dist/b1-repro/*.whl`
+and supply it to both manual S3 runs. Release only the matching wheel.
+Changing README.md can change wheel metadata, even without Python edits.
+A different digest requires another rehearsal and live check.
 
 ## Upgrade paths exercised
 
