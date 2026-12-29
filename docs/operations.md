@@ -60,3 +60,6 @@ The guard blocks flush and test teardown. Install only on the intended
 database. Use `ledger_guard remove --apply` as owner in a controlled
 maintenance window and reinstall before resuming writes. Checkpoint
 restore can insert into a guarded empty database.
+
+For a physical restore, see [PostgreSQL backups and checkpoints](recovery.md#postgresql-backups-and-checkpoints)
+before resuming workers.

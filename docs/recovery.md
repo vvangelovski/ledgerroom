@@ -111,3 +111,46 @@ The script starts disposable PostgreSQL 16, RustFS and MySQL 8.4 containers on l
 The final JSON reports the time spent inside the successful restore call and peak resident memory of the recovery process through verification. It excludes database server memory. This small correctness check does not predict production downtime. Rehearse with representative volumes and account separately for provisioning, verification and rebuilding application state.
 
 Run it on demand with the Resilience workflow. Never point these scripts at a live deployment.
+
+## PostgreSQL backups and checkpoints
+
+Stop writers and workers, preserve evidence and recover into an isolated
+cluster. A physical backup with continuous WAL covers the database, including
+business tables, job leases and snapshots. A checkpoint covers a specific
+event prefix and archive receipts. Keep digest and object version independently.
+
+| Situation | First step | Validate before reopening |
+| --- | --- | --- |
+| Usable backup and WAL | Restore to the selected point in time | Verify a trusted checkpoint at or before that point, then audit archived bodies |
+| No trustworthy backup | Restore a trusted checkpoint into an empty migrated database | Rebuild projections and reconcile business data and external effects separately |
+| Suspected tampering | Freeze writes and preserve the original | Verify trusted history, investigate differences and choose a clean recovery source |
+| Events beyond a checkpoint | Recover a later trusted backup plus WAL or a later checkpoint | Identify the remaining uncovered interval |
+
+A checkpoint newer than the recovery point should fail verification if it
+contains absent events. Record that gap. A successful older verification
+does not establish completeness. Run the following against the isolated alias:
+
+```sh
+python manage.py ledger_guard status --database recovery
+python manage.py ledger_checkpoint verify --database recovery --digest DIGEST --object-version VERSION
+python manage.py ledger_archive audit --database recovery
+python manage.py ledger_projection verify NAME --tenant TENANT --stream STREAM --database recovery
+python manage.py ledger_outbox stats --database recovery
+```
+
+Compare verified and uncheckpointed counts with the intended recovery point.
+Investigate every uncovered row. If a snapshot is missing or stale, check the
+source first, run ledger_projection rebuild with the same arguments and
+--apply, then verify again. For dual mode inspect stats with --destination
+archive and --destination send separately. Acknowledgments after the target
+can disappear while provider effects survive. Reconcile by stable delivery
+identity before releasing leases or restarting workers.
+
+Run `sh examples/archive/podman.sh pitr` with the server and archive example
+dependencies. Disposable PostgreSQL 16 and RustFS containers exercise a
+physical base backup, WAL archiving, a named restore target before the second
+acknowledgment and promotion on another port. The drill checks the guard,
+one covered event, one uncovered event, a pending job at revision two,
+rejection of a newer checkpoint and a verified projection. Temporary WAL
+shares the source container for this test. Keep real backups and WAL in
+independent storage and rehearse recovery with your own infrastructure.

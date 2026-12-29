@@ -13,6 +13,7 @@ id=$("$engine" run --rm -d -p 127.0.0.1::9000 -e RUSTFS_ACCESS_KEY -e RUSTFS_SEC
 trap '"$engine" stop -t 30 "$id" >/dev/null' EXIT
 port=$("$engine" port "$id" 9000/tcp | cut -d: -f2)
 export ARCHIVE_TEST_PORT="${port:?Missing port}"
+if [ "${1:-}" = pitr ]; then sh examples/archive/pitr.sh; exit 0; fi
 if [ "${1:-}" = cross ]; then sh examples/archive/cross.sh; exit 0; fi
 python -m django test examples.archive.checks --settings=tests.settings
 if [ "${1:-}" = drill ]; then python -m examples.archive.drill; fi
