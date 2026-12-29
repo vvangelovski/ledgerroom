@@ -89,7 +89,19 @@ def measure(mode, app, trial, new, cycle, steps, model, count):
 
     def worker(send, limit):
         try:
-            if ledger:
+            if ledger and os.getenv("BATCH_SEND"):
+
+                def receive(events):
+                    for e in events:
+                        send(e.event_id, e.stream, e.revision, e.body)
+
+                DjangoStore().work_batch(
+                    send=receive,
+                    size=int(os.environ["BATCH"]),
+                    limit=limit,
+                    policy=policy,
+                )
+            elif ledger:
                 DjangoStore().work(
                     send=lambda e: send(e.event_id, e.stream, e.revision, e.body),
                     limit=limit,
@@ -198,4 +210,8 @@ def measure(mode, app, trial, new, cycle, steps, model, count):
             worker(accept, 1)
         assert pending() == before - 1
         result["commands"] = commands
+    if os.getenv("BATCH_SEND"):
+        result["mode"] = "batch"
+    elif os.getenv("BEFORE"):
+        result["mode"] = "previous"
     print(json.dumps(result))

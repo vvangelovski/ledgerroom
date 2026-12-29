@@ -10,7 +10,7 @@ from unittest.mock import patch
 from django.db import connection, connections
 from django.test import TransactionTestCase
 from django.utils import timezone
-from ledgerroom.django import delivery
+from ledgerroom.django import delivery, pg_worker
 from ledgerroom.django.models import Pending, Record
 from ledgerroom.django.store import DjangoStore
 
@@ -46,7 +46,7 @@ class Claims(TransactionTestCase):
                         "CREATE INDEX bench_ready ON ledgerroom_pending (available_at) WHERE dead_at IS NULL"
                     )
                 for mixed in (False, True):
-                    for claim in (delivery._conditional_claim, delivery._claim):
+                    for claim in (delivery._portable, pg_worker.claim):
                         for count in (1, 4, 8):
                             if pair and (count != 4 or mixed or indexed):
                                 continue
@@ -67,7 +67,7 @@ class Claims(TransactionTestCase):
                                     .select_related("record")
                                     .order_by("pk")
                                 )
-                                if claim is delivery._claim:
+                                if claim is pg_worker.claim:
                                     query = query.select_for_update(
                                         skip_locked=True, of=("self",)
                                     )
@@ -88,8 +88,8 @@ class Claims(TransactionTestCase):
 
         def timed(*args):
             start = perf_counter()
-            row = claim(*args)
-            if row is not None:
+            row = claim(*args[:-2]) if claim is delivery._portable else claim(*args)
+            if row:
                 times.append((perf_counter() - start) * 1000)
             return row
 
@@ -110,7 +110,7 @@ class Claims(TransactionTestCase):
             finally:
                 connections.close_all()
 
-        with patch.object(delivery, "_claim", timed), ThreadPoolExecutor(count) as pool:
+        with patch.object(pg_worker, "claim", timed), ThreadPoolExecutor(count) as pool:
             start = perf_counter()
             results = list(pool.map(worker, range(count)))
             elapsed = perf_counter() - start

@@ -28,7 +28,7 @@ import hashlib, sys, subprocess
 from pathlib import Path
 for artifact in sorted(Path("dist").iterdir()):
     print(artifact.name, hashlib.sha256(artifact.read_bytes()).hexdigest())
-for name in ("README.md","docs/streams.md","docs/projections.md","docs/first-delivery.md","docs/adoption.md"):
+for name in ("README.md","docs/streams.md","docs/projections.md","docs/first-delivery.md","docs/adoption.md","docs/start.md","docs/batches.md","docs/schemas.md"):
     code = (Path(sys.argv[1])/name).read_text().split("```python\n",1)[1].split("```")[0]
     subprocess.run([sys.executable,"-I","-c",code],check=True)
 PY
@@ -46,8 +46,9 @@ if [ "${1:-}" = postgres ]; then
         sleep 1
     done
 fi
-for version in 7 9 beta; do
+for version in 7 9 beta b1; do
     case "$version" in
+        b1) ref=8d99e1a0ac6e0105672739a918a3684e0a462028 ;;
         beta) ref=fc227ca990e944334524c06c0cd0a1a63fab4cfb ;;
         7) ref=e7b6e8d0e2b8ea0c6cd1ce483cc560b881c1a8c3 ;;
         9) ref=c4e26f4dcdcc226556884f7f35e2a9187322a7f7 ;;
@@ -63,7 +64,7 @@ for version in 7 9 beta; do
         old="$work/old$version/bin/python"
         new="$work/candidate/bin/python"
         app="$root/ci/consumer.py"
-        if [ "$version" = beta ]; then version=9; fi
+        if [ "$version" = beta ] || [ "$version" = b1 ]; then version=9; fi
         echo "Upgrade baseline $ref"
         "$old" -I "$app" seed sqlite3 "$version"
         cp orders backup

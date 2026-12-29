@@ -1,5 +1,7 @@
 # AWS S3 release check
 
+**0.1.0b2 is pending live verification.** The b1 receipt below covers only its recorded digest.
+
 ## Verified beta candidate
 
 On 2026-12-29, Ledgerroom 0.1.0b1 at [8d99e1a](https://github.com/vvangelovski/ledgerroom/commit/8d99e1a)
@@ -55,7 +57,7 @@ Run from the repository root with the real profile, region, account and
 bucket supplied through the four shell variables. No access keys in commands.
 
 ```sh
-python -m pip install ./dist/b1-repro/ledgerroom-0.1.0b1-py3-none-any.whl 'boto3>=1.36,<2'
+python -m pip install ./dist/rehearsal-new/ledgerroom-0.1.0b2-py3-none-any.whl 'boto3>=1.36,<2'
 python -I ci/aws_s3.py --profile "$PROFILE" --region "$REGION" --account "$ACCOUNT" --bucket "$BUCKET"
 ```
 

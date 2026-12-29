@@ -88,6 +88,11 @@ elif mode == "es":
     recorder = DjangoApplicationRecorder("lab", History)
 elif mode == "ledger":
     from ledgerroom import __version__
+
+    if os.getenv("BEFORE") and os.getenv("M38"):
+        assert __version__ == "0.1.0b2.dev0"
+    elif os.getenv("M38"):
+        assert __version__ == "0.1.0b2"
     from ledgerroom.django.store import DjangoStore
     from ledgerroom.django.models import Record as History, Pending
     from ledgerroom import Event as Entry, Conflict, Collision
@@ -373,7 +378,9 @@ print(
         dict(
             app=app,
             probes=probes() if faults else None,
-            mode="beta"
+            mode="previous"
+            if os.getenv("BEFORE") and os.getenv("M38")
+            else "beta"
             if mode == "ledger" and __version__ == "0.1.0b1" and os.getenv("BASELINE")
             else mode,
             trial=int(trial),

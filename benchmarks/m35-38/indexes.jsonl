@@ -1,0 +1,6 @@
+{"rows": 100000, "scheduled_pct": 0, "partial": 8192, "full": 712704, "queue_before": 8216576, "queue_after": 7512064}
+{"rows": 100000, "scheduled_pct": 1, "partial": 40960, "full": 720896, "queue_before": 8265728, "queue_after": 7585792}
+{"rows": 100000, "scheduled_pct": 100, "partial": 2260992, "full": 2260992, "queue_before": 10575872, "queue_after": 10575872}
+{"rows": 1000000, "scheduled_pct": 0, "partial": 8192, "full": 6955008, "queue_before": 81657856, "queue_after": 74711040}
+{"rows": 1000000, "scheduled_pct": 1, "partial": 245760, "full": 7110656, "queue_before": 82149376, "queue_after": 75284480}
+{"rows": 1000000, "scheduled_pct": 100, "partial": 22487040, "full": 22487040, "queue_before": 105242624, "queue_after": 105242624}

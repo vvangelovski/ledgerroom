@@ -2,11 +2,50 @@
 
 # Ledgerroom
 
-Keep a history of business events in Python. Replay a stream to rebuild state, or use Django to save events alongside your application data and queue them for delivery.
+Record business events alongside Django writes, replay them in order and
+deliver them after commit. The Python core also runs without Django.
 
-**0.1.0b2.dev0 · development build.** The [beta rehearsal](docs/release.md) checks upgrades and rollback. See the [Event fields and API baseline](docs/api.md#event-fields). Install from this checkout with Python 3.10+.
+**0.1.0b2 · unpublished candidate** · Python 3.12+ · [Documentation](docs/README.md) · [Upgrade guide](docs/release.md)
 
-Keep personal data and secrets out of archives. The store checks revisions and event identities. Enforced retention depends on the storage backend and its configuration.
+Choose Ledgerroom when you can name the business action and need to
+recover it later. For example, record who requested a repair and which
+inspection it followed. For automatic snapshots of every database update,
+consider [trigger-based history](https://django-pghistory.readthedocs.io/).
+
+## Try a stream
+
+From a checkout, run `python -m pip install .` in a fresh virtual environment.
+This example receives ten items, retries the same delivery and sells three.
+
+```python
+from ledgerroom import Event, MemoryStore
+
+store = MemoryStore()
+def movement(revision, event_id, delta):
+    return Event.from_payload(
+        tenant="shop", stream="stock:42", revision=revision,
+        event_id=event_id, kind="stock.moved.v1", payload={"delta": delta},
+    )
+
+delivery = movement(1, "delivery-1", 10)
+store.append(delivery)
+store.append(delivery)
+store.append(movement(2, "sale-1", -3))
+history = store.read("shop", "stock:42")
+balance = sum(event.payload["delta"] for event in history)
+assert len(history) == 2 and balance == 7
+print(balance)
+```
+
+Expected output is `7`. An identical event retry is safe. Reusing the
+tenant's event ID with different content raises `Collision`. A missing or
+stale revision with a fresh ID raises `Conflict`. Re-read the stream before
+deciding whether to retry a business command.
+
+**Next step** — [Run a Django rollback and delivery in SQLite](docs/first-delivery.md)
+or [recover from a partial batch delivery](docs/batches.md).
+Keep secrets and personal data out of retained events. Storage policy
+determines whether an administrator can remove an archived version.
 
 | I want to… | Start here |
 | --- | --- |
@@ -20,28 +59,6 @@ Keep personal data and secrets out of archives. The store checks revisions and e
 | Upgrade an existing installation | [Changes](CHANGELOG.md), [schema evolution](docs/schemas.md) and [upgrade procedure](docs/operations.md#upgrade-and-mode-changes) |
 
 [API reference](docs/api.md) · [Security boundaries](SECURITY.md) · [Contributing](CONTRIBUTING.md)
-
-## Try a stream
-
-Run `python -m pip install .` and try this example.
-
-```python
-import json
-from ledgerroom import Event, MemoryStore
-
-store = MemoryStore()
-received = Event("shop", "stock:42", 1, "delivery-1", "received", '{"delta":10}')
-store.append(received)
-store.append(received)  # safe retry
-store.append(Event("shop", "stock:42", 2, "sale-1", "sold", '{"delta":-3}'))
-
-balance = sum(json.loads(e.body)["delta"] for e in store.read("shop", "stock:42"))
-assert balance == 7
-```
-
-Revisions start at 1. Submit the next revision you expect. A stale or skipped revision raises `Conflict`. Reusing a tenant's event ID for different content raises `Collision`.
-
-[Rehearse PostgreSQL to MySQL recovery](docs/recovery.md#postgresql-to-mysql-recovery-drill) through RustFS, including a missing object and a killed restore worker.
 
 ## Try a business operation
 

@@ -1,6 +1,6 @@
 # Run the outbox
 
-Stop producers and workers before applying migrations through 0009 with `python manage.py migrate`. Restart all producers and workers on the new version. Use the same mode and retry policy across each deployment. By default each event has one pending row.
+Stop producers and workers before applying migrations through 0010 with `python manage.py migrate`. Restart all producers and workers on the new version. Use the same mode and retry policy across each deployment. By default each event has one pending row.
 
 New to the outbox? [Run a delivery in memory](first-delivery.md) before connecting a real destination.
 
@@ -28,6 +28,12 @@ python manage.py ledger_outbox dead
 ```
 
 Schedule repeated batches. Each invocation exits after at most the requested number of claims or exhausted rows, or when no work is eligible. Use `--database ALIAS` for a separate database. Several processes can run on PostgreSQL or MySQL. Prefer one on SQLite. For Python callers use `store.work(send=send)` or `store.work(archive=backend)` outside transactions, optionally passing a RetryPolicy from ledgerroom.django.delivery.
+
+For a destination that accepts multiple events, configure
+`LEDGERROOM_SEND_BATCH` and pass `--batch-size 16`. This option never
+reuses the single-event callback. See [the partial failure drill](batches.md)
+before enabling it. For the default single queue, do not combine sender
+work with archive delivery.
 
 ## Delivery semantics
 
@@ -105,14 +111,14 @@ For a transport with its own exception hierarchy, configure a narrow set such as
 
 ## PostgreSQL claims
 
-PostgreSQL locks just the ready job with FOR UPDATE SKIP LOCKED and
+PostgreSQL work locks eligible stream heads with FOR UPDATE SKIP LOCKED and
 commits the lease before external I/O. Earlier jobs, even locked, dead or
 delayed ones, block later revisions in that tenant, stream and queue.
 SQLite and MySQL retain conditional updates. Both paths fence acknowledgments.
 
 Run `LEDGER_BENCH_PAIR=1 sh examples/history/podman.sh postgresql claims`
 for a disposable 20,000-event comparison (2,000 streams, four workers).
-Local arm64 Podman, PostgreSQL 16.16, one run per path with a no-op sender,
+Historical results before the combined claim, arm64 Podman, PostgreSQL 16.16, one run per path with a no-op sender,
 including worker startup, excluding seeding, with other local tests active:
 
 | Claim | Deliveries/s | Median claim ms | p95 ms | Django SQL calls/delivery |
@@ -131,7 +137,7 @@ extra partial available_at index, on healthy queues and queues with 20%
 of streams blocked by dead letters or delayed retries. Omit both variables
 for the slower 20,000-event matrix. In the 500-event run four-worker skip
 locked throughput changed from 472 to 420/s (healthy) and 443 to 448/s
-(mixed) with the extra index. Keep the existing index pending stronger evidence.
+(mixed) with the extra index. Migration 0010 instead indexes non-null scheduling times when the backend supports partial indexes.
 
 ## Long-running workers
 

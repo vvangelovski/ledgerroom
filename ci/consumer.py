@@ -27,7 +27,7 @@ def check():
 
     if phase != "restore":
         call_command("migrate", verbosity=0, interactive=False)
-    expected = 9 if phase == "candidate" else int(baseline)
+    expected = 10 if phase == "candidate" else int(baseline)
     applied = MigrationRecorder(connection).applied_migrations()
     assert sum(app == "ledgerroom" for app, name in applied) == expected
     store = DjangoStore()

@@ -122,34 +122,21 @@ def _ready(rows, now):
 
 
 def _claim(rows, policy):
-    if connections[rows.db].vendor != "postgresql":
-        return _conditional_claim(rows, policy)
-    with transaction.atomic(using=rows.db):
-        now = timezone.now()
-        item = (
-            _ready(rows, now)
-            .select_related("record")
-            .select_for_update(skip_locked=True, of=("self",))
-            .order_by("pk")
-            .first()
-        )
-        if item is None:
-            return None
-        current = rows.filter(pk=item.pk)
-        if policy and item.attempts >= policy.attempts:
-            current.update(dead_at=now, lease=None, available_at=None)
-            return "dead"
-        item.lease = uuid4()
-        item.attempts += 1
-        until = now + timedelta(seconds=policy.lease_seconds if policy else 60)
-        current.update(lease=item.lease, available_at=until, attempts=item.attempts)
-        return item
+    if connections[rows.db].vendor == "postgresql" and policy:
+        from .pg_worker import claim
+
+        items = claim(rows, policy, "send", 1, timezone.now(), configured_mode())
+        return items[0] if items else None
+    return _conditional_claim(rows, policy)
 
 
-def _conditional_claim(rows, policy):
+def _conditional_claim(rows, policy, exclude=()):
     while True:
         now = timezone.now()
-        item = _ready(rows, now).select_related("record").order_by("pk").first()
+        ready = _ready(rows, now)
+        if exclude:
+            ready = ready.exclude(pk__in=exclude)
+        item = ready.select_related("record").order_by("pk").first()
         if item is None:
             return None
         # Only one process can replace this exact observed state.
@@ -171,7 +158,72 @@ def _conditional_claim(rows, policy):
             return item
 
 
-def deliver(store, send, limit, archiving, policy, stopped=None):
+def _failed(rows, items, policy, archiving, stats, now):
+    for item in items:
+        owned = rows.filter(pk=item.pk, lease=item.lease)
+        dead = bool(policy and item.attempts >= policy.attempts)
+        changes = dict(lease=None, last_failure_at=now, available_at=None)
+        if archiving:
+            changes["archive_failures"] = F("archive_failures") + 1
+        if dead:
+            changes["dead_at"] = now
+        elif policy:
+            wait = min(
+                policy.max_seconds,
+                policy.initial_seconds * 2 ** min(31, item.attempts - 1),
+            )
+            changes["available_at"] = now + timedelta(seconds=wait)
+        updated = owned.update(**changes)
+        stats[("dead" if dead else "retried") if updated else "lost"] += 1
+
+
+def _outage(owned, policy, destination, stats, now, total):
+    with transaction.atomic(using=owned.db):
+        refunded = owned.update(
+            lease=None,
+            available_at=None,
+            attempts=F("attempts") - 1,
+            last_failure_at=now,
+        )
+        stats["lost"] += total - refunded
+        if refunded:
+            pauses = DestinationPause.objects.using(owned.db)
+            until = now + timedelta(seconds=policy.pause_seconds)
+            state, created = pauses.select_for_update().get_or_create(
+                destination=destination, defaults={"until": until}
+            )
+            if not created and state.until <= now:
+                state.consecutive += 1
+                state.until = until
+                state.save(using=owned.db)
+            if state.consecutive >= 3:
+                logging.getLogger("ledgerroom.delivery").warning(
+                    "Destination %s paused %d consecutive times",
+                    destination,
+                    state.consecutive,
+                )
+            stats["paused"] = 1
+
+
+def _portable(rows, policy, destination, size):
+    if _paused(rows.db, destination):
+        return None
+    items = []
+    exclude = []
+    for _ in range(size):
+        item = _conditional_claim(rows, policy, exclude)
+        if item is not None and item != "dead":
+            exclude.append(item.pk)
+        if item is None:
+            break
+        items.append(item)
+    return items
+
+
+def deliver(store, send, limit, archiving, policy, stopped=None, *, batch_size=None):
+    from . import pg_worker
+    from django.db.models.signals import pre_delete, post_delete
+
     if not transaction.get_autocommit(store.using) or (
         archiving and not settings.USE_TZ
     ):
@@ -182,85 +234,74 @@ def deliver(store, send, limit, archiving, policy, stopped=None):
     destination = "archive" if archiving else "send"
     extra = outage_types()
     rows = queue(store.using, destination)
-    for _ in range(limit):
+    pg = connections[store.using].vendor == "postgresql" and policy is not None
+    fast_ack = (
+        pg
+        and not archiving
+        and not any(
+            s.has_listeners(m)
+            for s in (pre_delete, post_delete)
+            for m in (rows.model, DestinationPause)
+        )
+    )
+    while limit:
         if stopped and stopped():
             break
-        if _paused(store.using, destination):
+        started = timezone.now()
+        size = min(limit, batch_size or 1)
+        claimed = (
+            pg_worker.claim(rows, policy, destination, size, started, configured_mode())
+            if pg
+            else _portable(rows, policy, destination, size)
+        )
+        if claimed is None:
             if policy is None:
                 raise DestinationUnavailable("Destination is paused")
             stats["paused"] = 1
             break
-        now_started = timezone.now()
-        item = _claim(rows, policy)
-        if item is None:
+        if not claimed:
             break
-        if item == "dead":
-            stats["dead"] += 1
+        limit -= len(claimed)
+        items = [x for x in claimed if x != "dead"]
+        stats["dead"] += len(claimed) - len(items)
+        if not items:
             continue
-        owned = rows.filter(pk=item.pk, lease=item.lease)
+
+        def owned_jobs(items=items):
+            return rows.filter(
+                Q.create([Q(pk=i.pk, lease=i.lease) for i in items], connector=Q.OR)
+            )
+
         try:
-            result = send(item.record.event())
+            events = tuple(i.record.event() for i in items)
+            result = send(events if batch_size else events[0])
             if archiving:
                 receipt = asdict(result)
         except Exception as exc:
             now = timezone.now()
             if policy and _unavailable(exc, archiving, extra):
-                with transaction.atomic(using=store.using):
-                    if owned.update(
-                        lease=None,
-                        available_at=None,
-                        attempts=F("attempts") - 1,
-                        last_failure_at=now,
-                    ):
-                        pauses = DestinationPause.objects.using(store.using)
-                        until = now + timedelta(seconds=policy.pause_seconds)
-                        state, created = pauses.select_for_update().get_or_create(
-                            destination=destination, defaults={"until": until}
-                        )
-                        if not created and state.until <= now:
-                            state.consecutive += 1
-                            state.until = until
-                            state.save(using=store.using)
-                        if state.consecutive >= 3:
-                            logging.getLogger("ledgerroom.delivery").warning(
-                                "Destination %s paused %d consecutive times",
-                                destination,
-                                state.consecutive,
-                            )
-                        stats["paused"] = 1
-                    else:
-                        stats["lost"] += 1
+                _outage(owned_jobs(), policy, destination, stats, now, len(items))
                 break
-            dead = bool(policy and item.attempts >= policy.attempts)
-            changes = dict(lease=None, last_failure_at=now, available_at=None)
-            if archiving:
-                changes["archive_failures"] = F("archive_failures") + 1
-            if dead:
-                changes["dead_at"] = now
-            elif policy:
-                wait = min(
-                    policy.max_seconds,
-                    policy.initial_seconds * 2 ** min(31, item.attempts - 1),
-                )
-                changes["available_at"] = now + timedelta(seconds=wait)
-            updated = owned.update(**changes)
+            with transaction.atomic(using=store.using):
+                _failed(rows, items, policy, archiving, stats, now)
             if not policy:
                 raise
-            stats[("dead" if dead else "retried") if updated else "lost"] += 1
             continue
-        with transaction.atomic(using=store.using):
-            deleted, _ = owned.delete()
-            if not deleted:
-                stats["lost"] += 1
-                continue
-            if archiving:
-                ArchiveReceipt.objects.using(store.using).create(
-                    record_id=item.pk, **receipt
-                )
-            DestinationPause.objects.using(store.using).filter(
-                destination=destination, until__lte=now_started
-            ).delete()
-        stats["delivered"] += 1
+        if fast_ack:
+            deleted = pg_worker.ack(rows, items, started)
+        else:
+            with transaction.atomic(using=store.using):
+                deleted, _ = owned_jobs().delete()
+                if deleted:
+                    if archiving:
+                        ArchiveReceipt.objects.using(store.using).create(
+                            record_id=items[0].pk, **receipt
+                        )
+                    DestinationPause.objects.using(store.using).filter(
+                        destination=destination, until__lte=started
+                    ).delete()
+        stats["lost"] += len(items) - deleted
+        stats["delivered"] += deleted
     return stats
 
 

@@ -97,7 +97,8 @@ def run_loop(store, *, idle_seconds, stopped, report, **options):
         while not stopped():
             close_old_connections()
             listener.subscribe()
-            result = store.work(stopped=stopped, **options)
+            work = store.work_batch if "size" in options else store.work
+            result = work(stopped=stopped, **options)
             if any(result[key] for key in ("delivered", "retried", "dead", "lost")):
                 report(result)
                 if not result.get("paused"):

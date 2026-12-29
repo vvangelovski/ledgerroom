@@ -2,12 +2,40 @@
 
 import json
 from . import wire
+from collections.abc import Mapping
+from types import MappingProxyType
+import builtins
 from dataclasses import dataclass
 from threading import Lock
 from typing import Protocol
 
 
-__version__ = "0.1.0b2.dev0"
+_frozen = getattr(builtins, "frozendict", MappingProxyType)
+type Json = None | bool | int | float | str | list[Json] | dict[str, Json]
+type FrozenJson = (
+    None | bool | int | float | str | tuple[FrozenJson, ...] | Mapping[str, FrozenJson]
+)
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return _frozen({k: _freeze(v) for k, v in value.items()})
+    if isinstance(value, list):
+        return tuple(map(_freeze, value))
+    return value
+
+
+def _plain(value):
+    if isinstance(value, Mapping):
+        if not all(isinstance(k, str) for k in value):
+            raise TypeError("JSON object keys must be strings")
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value
+
+
+__version__ = "0.1.0b2"
 __all__ = [
     "Event",
     "Store",
@@ -35,6 +63,32 @@ class Event:
     event_id: str
     kind: str
     body: str
+
+    @classmethod
+    def from_payload(
+        cls,
+        *,
+        tenant: str,
+        stream: str,
+        revision: int,
+        event_id: str,
+        kind: str,
+        payload: Json | FrozenJson,
+    ) -> "Event":
+        """Construct a canonical event without assembling a JSON string."""
+        return cls(
+            tenant,
+            stream,
+            revision,
+            event_id,
+            kind,
+            json.dumps(_plain(payload), allow_nan=False, separators=(",", ":")),
+        )
+
+    @property
+    def payload(self) -> FrozenJson:
+        """Decode a fresh read-only view. JSON arrays become tuples."""
+        return _freeze(json.loads(self.body))
 
     def __post_init__(self):
         for value in (self.tenant, self.stream, self.event_id, self.kind):

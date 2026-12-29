@@ -198,6 +198,16 @@ class DjangoStore:
             stopped,
         )
 
+    def work_batch(self, *, send, size=16, limit=100, policy=None, stopped=None):
+        """Send tuples of independent stream heads. A callback succeeds or fails as a unit."""
+        from .delivery import RetryPolicy
+
+        if type(size) is not int or not 1 <= size <= 128:
+            raise ValueError("Batch size must be 1 to 128")
+        return deliver(
+            self, send, limit, False, policy or RetryPolicy(), stopped, batch_size=size
+        )
+
     def projection_head(self, tenant, stream):
         return (
             self.records.filter(tenant=tenant, stream=stream)

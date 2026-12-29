@@ -17,13 +17,16 @@ for i in $(seq 1 "${ROUNDS:-5}"); do
   modes=$(python -c 'import os,sys
 a="plain pg simple es ledger".split()
 if os.getenv("BASELINE"): a.append("beta")
+if os.getenv("DELIVERY") and os.getenv("BATCH"): a.append("batch")
 i=int(sys.argv[1])%len(a)
 print(*(a[i:]+a[:i]))' "$i")
   for mode in $modes; do
     export PGDATABASE="bench_${i}_$mode"
     "$engine" exec "$id" createdb -U postgres "$PGDATABASE"
     if [ "$mode" = beta ]; then
-      PYTHONPATH="$BASELINE" python bench.py ledger "$i"
+      PYTHONPATH="$BASELINE" BEFORE=1 python bench.py ledger "$i"
+    elif [ "$mode" = batch ]; then
+      BATCH_SEND=1 python bench.py ledger "$i"
     else
       python bench.py "$mode" "$i"
     fi

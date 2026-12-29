@@ -33,6 +33,11 @@ class Command(BaseCommand):
         parser.add_argument("--loop", action="store_true")
         parser.add_argument("--idle-seconds", type=int)
         parser.add_argument("--limit", type=int)
+        parser.add_argument(
+            "--batch-size",
+            type=int,
+            help="Use LEDGERROOM_SEND_BATCH for 1–128 independent stream heads",
+        )
         parser.add_argument("--apply", action="store_true")
 
     def handle(self, action, database, record, limit, apply, **options):
@@ -40,6 +45,13 @@ class Command(BaseCommand):
             raise CommandError("Only redrive accepts --record and --apply")
         if action != "work" and limit is not None:
             raise CommandError("Only work accepts --limit")
+        size = options["batch_size"]
+        if size is not None and (
+            action != "work"
+            or not 1 <= size <= 128
+            or options["destination"] == "archive"
+        ):
+            raise CommandError("Use --batch-size 1 to 128 for sender work only")
         idle = options["idle_seconds"]
         if options["loop"] and action != "work":
             raise CommandError("Only work accepts --loop")
@@ -89,7 +101,13 @@ class Command(BaseCommand):
                 result["records"] = ids
         else:
             factory = getattr(settings, "LEDGERROOM_ARCHIVE_FACTORY", None)
-            send = getattr(settings, "LEDGERROOM_SEND", None)
+            send = getattr(
+                settings, "LEDGERROOM_SEND_BATCH" if size else "LEDGERROOM_SEND", None
+            )
+            if size and send is None:
+                raise CommandError(
+                    "Configure LEDGERROOM_SEND_BATCH before using --batch-size"
+                )
             if dual:
                 if destination == "archive":
                     send = None
@@ -112,6 +130,9 @@ class Command(BaseCommand):
                     policy=policy,
                     limit=limit or 100,
                 )
+                if size:
+                    batch.pop("archive")
+                    batch["size"] = size
                 if options["loop"]:
                     from ledgerroom.django.worker import run_loop
 
@@ -123,5 +144,5 @@ class Command(BaseCommand):
                         ),
                         **batch,
                     )
-                result = store.work(**batch)
+                result = (store.work_batch if size else store.work)(**batch)
         self.stdout.write(json.dumps(result, sort_keys=True))

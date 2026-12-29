@@ -1,3 +1,4 @@
+from ledgerroom.django.indexes import ScheduledIndex
 from django.db import models
 from ledgerroom import Event
 
@@ -25,9 +26,15 @@ class Record(models.Model):
 class Job(models.Model):
     class Meta:
         abstract = True
+        indexes = [
+            ScheduledIndex(
+                fields=["available_at"],
+                name="lr_%(class)s_scheduled",
+            )
+        ]
 
     lease = models.UUIDField(null=True)
-    available_at = models.DateTimeField(null=True, db_index=True)
+    available_at = models.DateTimeField(null=True)
     attempts = models.PositiveIntegerField(default=0)
     dead_at = models.DateTimeField(null=True)
 

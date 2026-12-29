@@ -35,7 +35,12 @@ def check_settings(app_configs=None, **kwargs):
         RetryPolicy(**getattr(settings, "LEDGERROOM_RETRY", {}))
     except (TypeError, ValueError):
         errors.append(Error("Invalid LEDGERROOM_RETRY", id="ledgerroom.E002"))
-    for key in ("LEDGERROOM_SEND", "LEDGERROOM_ARCHIVE_FACTORY", "LEDGERROOM_SCHEMAS"):
+    for key in (
+        "LEDGERROOM_SEND",
+        "LEDGERROOM_SEND_BATCH",
+        "LEDGERROOM_ARCHIVE_FACTORY",
+        "LEDGERROOM_SCHEMAS",
+    ):
         value = getattr(settings, key, None)
         if value is None:
             continue

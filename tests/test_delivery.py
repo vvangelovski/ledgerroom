@@ -3,6 +3,7 @@ from unittest.mock import patch
 from io import StringIO
 import json
 from django.core.management import call_command, CommandError
+from django.db import connection
 from django.test import TransactionTestCase
 from django.utils import timezone
 from ledgerroom.django.delivery import RetryPolicy, metrics
@@ -102,7 +103,12 @@ class Delivery(TransactionTestCase):
     def test_rollback_after_send(self):
         sent = []
         with (
-            patch("django.db.models.query.QuerySet.delete", side_effect=IOError),
+            patch(
+                "ledgerroom.django.pg_worker.ack"
+                if connection.vendor == "postgresql"
+                else "django.db.models.query.QuerySet.delete",
+                side_effect=IOError,
+            ),
             self.assertRaises(IOError),
         ):
             self.db.work(send=sent.append)

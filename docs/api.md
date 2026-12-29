@@ -1,6 +1,6 @@
 # Beta API baseline
 
-Version 0.1.0b1 is a prerelease. The [candidate contract](../ci/api.json)
+Version 0.1.0b2 is a prerelease. The [candidate contract](../ci/api.json)
 records import paths, callable parameter names, order, defaults and keyword
 boundaries. CI checks the installed wheel against this file. Changes require
 an explicit review and changelog entry. During beta, preserve these call
@@ -14,14 +14,14 @@ or versions. Review behavioral compatibility separately. Review the changelog be
 | ledgerroom.projections | Projection, Snapshot, MemorySnapshots, StaleSnapshot |
 | ledgerroom.django.projections | DjangoSnapshots, inspect_projection, resume_rebuild |
 | ledgerroom.schema | Registry, Family, Decoded, SchemaError |
-| ledgerroom.django.store | DjangoStore |
+| ledgerroom.django.store | DjangoStore, DjangoStore.work_batch |
 | ledgerroom.django.delivery | RetryPolicy, DestinationUnavailable, metrics, redrive |
 | ledgerroom.django.recovery | checkpoint, restore, verify_local |
 | ledgerroom.s3 | S3Archive, Receipt, Unverified |
 
 Other helpers and ORM models are internal. Append returns the original event for an identical retry. Conflict means a stale or skipped revision. Collision means the tenant already used that ID for different content. Reads return tuples. Use exact, valid Unicode identifiers up to 128 characters. Caller input and the canonical schema 1 envelope are limited to 64 MiB. Use smaller events to fit database transport limits.
 
-Tested locally with Python 3.12, Django 5.2, SQLite, PostgreSQL 16 and MySQL 8.4. MySQL requires utf8mb4_0900_bin. MariaDB is unsupported. The Python 3.10 package floor is separate from the Python 3.12 examples. Other combinations remain provisional.
+Tested locally with Python 3.12, Django 5.2, SQLite, PostgreSQL 16 and MySQL 8.4. MySQL requires utf8mb4_0900_bin. MariaDB is unsupported. Python 3.12 is the package minimum. Other combinations remain provisional.
 
 For upgrade safety stop writers and workers before migrations, take a tested backup and resume with matching code everywhere. Do not assume rolling upgrades. Management commands use JSON output for [workers](workers.md), [archive operations](archive.md), [recovery](recovery.md) and [schema checks](schemas.md). Command failures exit nonzero. Handled worker failures are counters in a successful batch result.
 
@@ -38,7 +38,19 @@ The constructor accepts the six fields below in order or by keyword.
 | kind | str | Application-defined event type, such as `reserved.v1`. Use it to select a reducer. |
 | body | str | JSON text. Construction normalizes whitespace and object key order. |
 
-Read a payload with `json.loads(event.body)`. The four identifiers are
+Use `Event.from_payload(tenant=..., stream=..., revision=..., event_id=..., kind=..., payload=...)`
+to serialize JSON data. All parameters are keyword-only. Supply string
+object keys and finite numbers. Use `Event(..., body=...)` for already
+encoded JSON. In both forms, `body` is canonical JSON text.
+
+`event.payload` returns a fresh recursively read-only value. Arrays become
+tuples. Objects are read-only mappings (`frozendict` on Python 3.15,
+`MappingProxyType` on earlier supported versions). Depend on the mapping
+interface, not its concrete type. For a mutable copy use `json.loads(event.body)`.
+Neither property upgrades historical schemas. Use [Registry](schemas.md)
+to validate and convert older payloads.
+
+ The four identifiers are
 nonempty Unicode strings of at most 128 characters without NUL. The
 [standalone tutorial](adoption.md) shows a transactional write.
 
@@ -51,6 +63,7 @@ nonempty Unicode strings of at most 128 characters without NUL. The
 | LEDGERROOM_DUAL_OUTBOX | Boolean, default false. The database stores the selected mode. |
 | LEDGERROOM_PROJECTIONS | Mapping from names to projection instances or dotted paths. |
 | LEDGERROOM_SEND | Sender callable or dotted path accepting one Event. |
+| LEDGERROOM_SEND_BATCH | Separate tuple callback selected by --batch-size. See [batch delivery](batches.md). |
 | LEDGERROOM_ARCHIVE_FACTORY | Zero-argument factory or dotted path returning the archive adapter. |
 | LEDGERROOM_RETRY | Keyword arguments for RetryPolicy. Values must be positive integers. |
 | LEDGERROOM_SCHEMAS | Registry instance or dotted path for the compatibility scan. |
@@ -58,7 +71,7 @@ nonempty Unicode strings of at most 128 characters without NUL. The
 
 Use `python manage.py check --database default`. Errors E001–E004 identify invalid mode, retry settings, callbacks or outage exceptions respectively. E005 flags MySQL identifier collation drift. Checks do not authenticate to external services. The [operations guide](operations.md) describes ledger_mode and incident response.
 
-Hosted CI targets Python 3.10–3.14 on Django 5.2, Python 3.12 on Django 6.0 and Python 3.14 on the latest compatible Django 6.x. Server and RustFS drills run on Python 3.12 with Django 5.2. Check the [workflow results](https://github.com/vvangelovski/ledgerroom/actions/workflows/tests.yml) for the exact commit.
+Hosted CI targets Python 3.12–3.14 on Django 5.2, Python 3.12 on Django 6.0 and Python 3.14 and 3.15 on the latest compatible Django 6.x. Server and RustFS drills run on Python 3.12 with Django 5.2. Check the [workflow results](https://github.com/vvangelovski/ledgerroom/actions/workflows/tests.yml) for the exact commit.
 
 ### PostgreSQL append races
 

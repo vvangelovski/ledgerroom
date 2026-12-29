@@ -1,0 +1,52 @@
+site_name: Ledgerroom
+site_description: Business events, delivery and recovery in Django and Python
+repo_url: https://github.com/vvangelovski/ledgerroom
+edit_uri: edit/main/docs/
+theme:
+  name: material
+  font: false
+  logo: images/logo.svg
+  favicon: images/logo.svg
+  features: [navigation.sections, navigation.footer, search.highlight, content.code.copy]
+  palette:
+    - scheme: default
+      primary: teal
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - scheme: slate
+      primary: teal
+      toggle: {icon: material/weather-sunny, name: Light mode}
+plugins:
+  - search
+hooks:
+  - ci/doc_links.py
+markdown_extensions:
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences
+validation:
+  links:
+    anchors: warn
+nav:
+  - Handbook: README.md
+  - Start:
+      - Record an inspection: start.md
+      - Choose a history model: alternatives.md
+      - First Django delivery: first-delivery.md
+      - Integrate an existing model: adoption.md
+  - Develop:
+      - Batches and partial success: batches.md
+      - Read long streams: streams.md
+      - Build projections: projections.md
+      - Evolve schemas: schemas.md
+  - Operate:
+      - Diagnose a failure: troubleshooting.md
+      - Workers and retries: workers.md
+      - Deployment and monitoring: operations.md
+      - Archive to S3: archive.md
+      - Recover lost data: recovery.md
+  - Reference:
+      - API and settings: api.md
+      - Design decisions: design.md
+      - Release rehearsal: release.md
+      - AWS sandbox: aws-sandbox.md
+      - Handbook checks: documentation.md

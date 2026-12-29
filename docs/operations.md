@@ -11,6 +11,19 @@ Use the same settings and database alias on every producer and worker. Commands 
 
 The persisted setting distinguishes single and dual mode. It cannot distinguish two different endpoints configured under the same mode. Keep deployment configuration under change control. A fresh recovery database also needs mode verification before traffic resumes.
 
+## Migration 0010
+
+Upgrade Python to 3.12 or newer first. Stop producers and workers and
+take a backup. Budget an index rebuild on both queues. The migration
+replaces scheduling indexes on PostgreSQL and SQLite with indexes of
+non-null timestamps. MySQL retains a full index. PostgreSQL can block
+concurrent writers during index creation. Rehearse on a copy to estimate
+downtime. Event rows, identifiers and envelopes are unchanged.
+
+Check `python manage.py showmigrations ledgerroom` for 0010 and compare
+pending counts per destination with the pre-upgrade snapshot before resuming.
+A rollback needs the earlier application and database backup together.
+
 ## Alerts and triage
 
 - Poll `python manage.py ledger_outbox stats` at least once a minute. In dual mode run it separately with `--destination send` and `--destination archive`. Route warnings from the ledgerroom.delivery logger to your monitoring system.

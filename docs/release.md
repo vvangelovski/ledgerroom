@@ -1,6 +1,6 @@
 # Beta rehearsal
 
-The current development build is 0.1.0b2.dev0. Its wheel requires fresh verification before release.
+The current candidate is 0.1.0b2. Python 3.12 or newer is required. Its wheel requires fresh verification before release.
 The archived 0.1.0b1 wheel passed the [AWS S3 sandbox check](aws-sandbox.md).
 **Publication is on hold** for maintainer approval. The rehearsal produces no release, tag
 or upload. It tests a wheel built from a fresh source distribution.
@@ -47,11 +47,11 @@ A different digest requires another rehearsal and live check.
 
 | Starting commit | Starting migration | Candidate migration |
 | --- | --- | --- |
-| e7b6e8d0e2b8ea0c6cd1ce483cc560b881c1a8c3 | 0007 | 0009 |
-| c4e26f4dcdcc226556884f7f35e2a9187322a7f7 | 0009 | 0009 |
+| e7b6e8d0e2b8ea0c6cd1ce483cc560b881c1a8c3 | 0007 | 0010 |
+| c4e26f4dcdcc226556884f7f35e2a9187322a7f7 | 0009 | 0010 |
 
 The last pre-beta checkout `fc227ca990e944334524c06c0cd0a1a63fab4cfb`
-also exercises the 0009 to 0009 path. Set LEDGER_ARTIFACTS to a new
+and the b1 source at 8d99e1a also exercise the 0009 to 0010 path. Set LEDGER_ARTIFACTS to a new
 absolute directory to keep the tested wheel and source archive after success.
 
 Historical builds have the same development version. Each gets its own

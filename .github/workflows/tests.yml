@@ -3,6 +3,19 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  handbook:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r ci/docs-requirements.txt
+      - run: python -m mkdocs build --strict
   release-rehearsal:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -38,7 +51,9 @@ jobs:
           source "$RUNNER_TEMP/bench/bin/activate"
           python -m pip install . -r benchmarks/requirements.txt
           python benchmarks/report.py | diff - benchmarks/m32-34/measurements.md
-          SQL_PROFILE=1 DELIVERY=4 sh benchmarks/run.sh
+          python benchmarks/report.py benchmarks/m35-38 | diff - benchmarks/m35-38/measurements.md
+          INDEX_ROWS=1000 python benchmarks/indexes.py
+          SQL_PROFILE=1 BATCH=16 DELIVERY=4 sh benchmarks/run.sh
           SCALE=100,1000 sh benchmarks/run.sh
   compatibility:
     runs-on: ubuntu-24.04
@@ -46,11 +61,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.10', '3.11', '3.12', '3.13', '3.14']
+        python: ['3.12', '3.13', '3.14']
         django: ['~=5.2.0']
         include:
           - {python: '3.12', django: '~=6.0.0'}
           - {python: '3.14', django: '>=6,<7'}
+          - {python: '3.15', django: '>=6,<7'}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6

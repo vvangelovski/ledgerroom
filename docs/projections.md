@@ -25,7 +25,7 @@ assert current == balance.run(store, "shop", "part")
 
 ## Persist progress
 
-After running Django migrations through 0009, substitute `DjangoStore()` from `ledgerroom.django.store` and `DjangoSnapshots()` from `ledgerroom.django.projections`. Pass the same database alias to each. Use a separate cache per source ledger. The cache key includes tenant, stream, projection name and integer version. Bump the version when changing reducer semantics. Old versions stay available.
+After running Django migrations through 0010, substitute `DjangoStore()` from `ledgerroom.django.store` and `DjangoSnapshots()` from `ledgerroom.django.projections`. Pass the same database alias to each. Use a separate cache per source ledger. The cache key includes tenant, stream, projection name and integer version. Bump the version when changing reducer semantics. Old versions stay available.
 
 Call run outside an enclosing transaction for independently committed batches. By default every 500 events the state and cursor are saved together. On error rerun with the same version. Completed batches survive. Reducers should be deterministic, have no external effects and return JSON values with string object keys. New events beyond the captured head wait for the next call.
 

@@ -1,5 +1,14 @@
 # Development changes
 
+## 0.1.0b2 (unpublished candidate)
+
+- Require Python 3.12+. Upgrade the interpreter before upgrading Ledgerroom.
+- Add Event.from_payload and the read-only Event.payload view. The original constructor and schema 1 bytes remain supported.
+- Combine PostgreSQL claims with leasing and fence acknowledgements by job ID and lease.
+- Add opt-in DjangoStore.work_batch and ledger_outbox work --batch-size. Read [partial delivery](docs/batches.md) before using it.
+- Apply migration 0010 with writers stopped. It replaces queue scheduling indexes. [Upgrade notes](docs/operations.md#migration-0010).
+- The new wheel needs independent S3 verification before release.
+
 ## 0.1.0b2.dev0 (development)
 
 - Combine PostgreSQL revision, mode, event and queue checks in one warm write.
