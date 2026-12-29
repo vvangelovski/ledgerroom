@@ -1,0 +1,4 @@
+{"rows": 100000, "width": 36, "events": 31817728, "indexes": 16883712, "jobs": 7512064, "wal": 61526168, "empty_jobs": 7512064}
+{"rows": 100000, "width": 0, "events": 22962176, "indexes": 14483456, "jobs": 7512064, "wal": 52168088, "empty_jobs": 7512064}
+{"rows": 1000000, "width": 36, "events": 317317120, "indexes": 168304640, "jobs": 74711040, "wal": 615383440, "empty_jobs": 74711040}
+{"rows": 1000000, "width": 0, "events": 223092736, "indexes": 138584064, "jobs": 74711040, "wal": 519600592, "empty_jobs": 74711040}

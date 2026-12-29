@@ -34,11 +34,14 @@ nav:
       - First Django delivery: first-delivery.md
       - Integrate an existing model: adoption.md
   - Develop:
+      - Atomic imports: imports.md
       - Batches and partial success: batches.md
       - Read long streams: streams.md
       - Build projections: projections.md
       - Evolve schemas: schemas.md
   - Operate:
+      - Capacity and tuning: performance.md
+      - Migration paths: migration.md
       - Diagnose a failure: troubleshooting.md
       - Workers and retries: workers.md
       - Deployment and monitoring: operations.md

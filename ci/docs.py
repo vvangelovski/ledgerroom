@@ -5,9 +5,16 @@ import subprocess
 import sys
 import re
 
+root = Path(__file__).resolve().parents[1]
+flags = ["-I"] if sys.flags.isolated else []
+if not __debug__:
+    raise RuntimeError("Tutorials require assertions")
 for filename in (
     "README.md",
     "docs/start.md",
+    "docs/imports.md",
+    "docs/migration.md",
+    "docs/performance.md",
     "docs/batches.md",
     "docs/schemas.md",
     "docs/first-delivery.md",
@@ -15,10 +22,11 @@ for filename in (
     "docs/streams.md",
     "docs/adoption.md",
 ):
-    source = Path(filename).read_text()
+    source = (root / filename).read_text()
     block = source.split("```python\n", 1)[1].split("```")[0]
-    subprocess.run([sys.executable, "-c", block], check=True)
-for page in [Path("README.md"), *Path("docs").glob("*.md")]:
+    print(f"Running {filename}", flush=True)
+    subprocess.run([sys.executable, *flags, "-c", block], check=True)
+for page in [root / "README.md", *(root / "docs").glob("*.md")]:
     for block in re.findall(r"```python\n(.*?)```", page.read_text(), re.S):
         compile(block, str(page), "exec")
     for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):

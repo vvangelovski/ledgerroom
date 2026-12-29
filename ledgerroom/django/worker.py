@@ -91,8 +91,10 @@ def _delay(using, destination, idle):
     return min(idle, max(0.05, (due - now).total_seconds())) if due else idle
 
 
-def run_loop(store, *, idle_seconds, stopped, report, **options):
+def run_loop(store, *, idle_seconds, stopped, report, adaptive=False, **options):
     destination = "archive" if options.get("archive") is not None else "send"
+    initial = min(0.25, idle_seconds) if adaptive else idle_seconds
+    interval = initial
     with closing(Listener(store.using)) as listener:
         while not stopped():
             close_old_connections()
@@ -100,8 +102,14 @@ def run_loop(store, *, idle_seconds, stopped, report, **options):
             work = store.work_batch if "size" in options else store.work
             result = work(stopped=stopped, **options)
             if any(result[key] for key in ("delivered", "retried", "dead", "lost")):
+                interval = initial
                 report(result)
                 if not result.get("paused"):
                     continue
             if not stopped():
-                listener.wait(_delay(store.using, destination, idle_seconds), stopped)
+                if result.get("paused"):
+                    interval = idle_seconds
+                woke = listener.wait(
+                    _delay(store.using, destination, interval), stopped
+                )
+                interval = initial if woke else min(idle_seconds, interval * 2)

@@ -1,3 +1,5 @@
+import json
+from ledgerroom import Event
 from unittest import TestCase
 from unittest.mock import patch
 from pathlib import Path
@@ -16,4 +18,24 @@ class Wire(TestCase):
             patch.object(wire, "MAX_EVENT", len(raw) - 1),
             self.assertRaises(ValueError),
         ):
+            entry()
+
+    def test_escaped_size_boundary(self):
+        identifier = "🚲" * 128
+        e = Event(
+            identifier,
+            identifier,
+            2**63 - 1,
+            identifier,
+            identifier,
+            json.dumps('"' * 10000),
+        )
+        size = len(wire.envelope(e))
+        with patch.object(wire, "MAX_EVENT", size):
+            self.assertEqual(wire.decode(wire.envelope(e)), e)
+        with patch.object(wire, "MAX_EVENT", size - 1), self.assertRaises(ValueError):
+            wire.decode(wire.envelope(e))
+
+    def test_small_event_avoids_second_encoding(self):
+        with patch.object(wire, "envelope", side_effect=AssertionError):
             entry()

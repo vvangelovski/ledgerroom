@@ -35,7 +35,7 @@ def _plain(value):
     return value
 
 
-__version__ = "0.1.0b2"
+__version__ = "0.1.0b3"
 __all__ = [
     "Event",
     "Store",
@@ -113,7 +113,11 @@ class Event:
             ),
         )
 
-        if len(wire.envelope(self)) > wire.MAX_EVENT:
+        # The normalized body is ASCII JSON. Quoting it again at most
+        # doubles its length. Each identifier character needs at most two
+        # Unicode escapes. Allow 512 bytes for keys, schema and revision.
+        upper = 2 * len(self.body) + 4 * 128 * 12 + 512
+        if upper > wire.MAX_EVENT and len(wire.envelope(self)) > wire.MAX_EVENT:
             raise ValueError("Event too large")
 
 
@@ -137,6 +141,19 @@ def _retry(existing: Event, event: Event) -> Event:
     return existing
 
 
+def _batch(events, limit):
+    from itertools import islice
+
+    if type(limit) is not int or not 1 <= limit <= 1000:
+        raise ValueError("limit must be 1..1000")
+    items = tuple(islice(events, limit + 1))
+    if len(items) > limit:
+        raise ValueError("Batch exceeds limit")
+    if not all(isinstance(e, Event) for e in items):
+        raise TypeError("Expected events")
+    return items
+
+
 class MemoryStore:
     capabilities = Capabilities(False, False)
 
@@ -156,6 +173,30 @@ class MemoryStore:
             history.append(event)
             self._events[key] = event
             return event
+
+    def append_many(self, events, *, limit=500):
+        items = _batch(events, limit)
+        with self._lock:
+            staged = {}
+            heads = {}
+            for e in items:
+                key = e.tenant, e.event_id
+                old = staged.get(key) or self._events.get(key)
+                if old:
+                    _retry(old, e)
+                    continue
+                stream = e.tenant, e.stream
+                if (
+                    heads.get(stream, len(self._streams.get(stream, ()))) + 1
+                    != e.revision
+                ):
+                    raise Conflict(e.stream)
+                staged[key] = e
+                heads[stream] = e.revision
+            for key, e in staged.items():
+                self._streams.setdefault((e.tenant, e.stream), []).append(e)
+                self._events[key] = e
+        return items
 
     def read(self, tenant: str, stream: str) -> tuple[Event, ...]:
         with self._lock:

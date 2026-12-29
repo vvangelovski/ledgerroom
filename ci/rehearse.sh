@@ -23,14 +23,13 @@ install_wheel() {
 install_wheel candidate "$work"/dist/*.whl
 cd "$work"
 candidate/bin/python -I "$root/ci/api_contract.py" "$root/ci/api.json"
-candidate/bin/python -I - "$root" <<'PY'
-import hashlib, sys, subprocess
+candidate/bin/python -I "$root/ci/docs.py"
+candidate/bin/python -I - <<'PY'
+import hashlib
 from pathlib import Path
 for artifact in sorted(Path("dist").iterdir()):
     print(artifact.name, hashlib.sha256(artifact.read_bytes()).hexdigest())
-for name in ("README.md","docs/streams.md","docs/projections.md","docs/first-delivery.md","docs/adoption.md","docs/start.md","docs/batches.md","docs/schemas.md"):
-    code = (Path(sys.argv[1])/name).read_text().split("```python\n",1)[1].split("```")[0]
-    subprocess.run([sys.executable,"-I","-c",code],check=True)
+
 PY
 if [ "${1:-}" = postgres ]; then
     export POSTGRES_PASSWORD="$(python -c 'import secrets;print(secrets.token_hex(24))')"
@@ -46,8 +45,9 @@ if [ "${1:-}" = postgres ]; then
         sleep 1
     done
 fi
-for version in 7 9 beta b1; do
+for version in 7 9 beta b1 10; do
     case "$version" in
+        10) ref=26ed0e1e3b09dbaa6a7db5a9a17f2f67bb0efa99 ;;
         b1) ref=8d99e1a0ac6e0105672739a918a3684e0a462028 ;;
         beta) ref=fc227ca990e944334524c06c0cd0a1a63fab4cfb ;;
         7) ref=e7b6e8d0e2b8ea0c6cd1ce483cc560b881c1a8c3 ;;

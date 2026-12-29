@@ -109,6 +109,16 @@ Run `sh examples/history/podman.sh postgresql benchmark` with the example depend
 
 For a transport with its own exception hierarchy, configure a narrow set such as `LEDGERROOM_OUTAGE_EXCEPTIONS = ["myapp.transport.ServiceOffline"]`. Only sender callbacks use this extension. Do not include errors that indicate a malformed event. The worker logs a warning from ledgerroom.delivery after three consecutive pauses. See [operations](operations.md) for alerting and recovery.
 
+## Adaptive polling
+
+For bursty traffic, try `python manage.py ledger_outbox work --loop --adaptive --idle-seconds 8`.
+After draining work, the first empty poll waits up to 250 ms. Successive
+empty polls double the delay up to eight seconds. Work or a notification
+resets it. A destination pause uses the configured maximum and still checks
+the pause deadline. This adds polls after a burst. Leave the flag off to
+keep fixed idle polling. Use [capacity planning](performance.md) to tune
+the maximum wait against your latency budget.
+
 ## PostgreSQL claims
 
 PostgreSQL work locks eligible stream heads with FOR UPDATE SKIP LOCKED and

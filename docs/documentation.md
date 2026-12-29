@@ -24,6 +24,9 @@ local search index. No deployment or cloud account is needed.
 
 | Exercise | Expected evidence |
 | --- | --- |
+| [Migration boundary](migration.md) | A historical opening and a live event yield one notification intent |
+| [Bulk import](imports.md) | No partial writes or duplicate jobs after retry |
+| [Capacity calculation](performance.md) | A recovery deadline determines the required effect rate |
 | [Inspection](start.md) | An identical retry preserves one event and conflicting writes fail |
 | [First delivery](first-delivery.md) | Rollback leaves no work, then one committed delivery succeeds |
 | [Existing model](adoption.md) | The model and event share a transaction |

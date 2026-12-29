@@ -3,7 +3,7 @@ from .worker import notify_after_commit
 from .delivery import deliver, check_mode, configured_mode
 from django.db.models.signals import pre_save, post_save
 from django.db import transaction, IntegrityError, connections, OperationalError
-from ledgerroom import Capabilities, Conflict, _retry
+from ledgerroom import Capabilities, Conflict, Event, _batch, _retry
 from .models import Record, Pending, SendPending
 
 
@@ -43,7 +43,7 @@ def _combined(db):
     )
 
 
-def _insert_postgres(db, event, dual):
+def _insert_postgres(db, event, dual, *, skip_duplicates=False):
     """Require the predecessor and queue the returned record in one statement."""
     send = (
         """, sent AS (
@@ -65,6 +65,7 @@ def _insert_postgres(db, event, dual):
                     SELECT 1 FROM ledgerroom_record
                     WHERE tenant = %s AND stream = %s AND revision = %s
                 ))
+                {"ON CONFLICT DO NOTHING" if skip_duplicates else ""}
                 RETURNING id
              ){send}, queued AS (
             INSERT INTO ledgerroom_pending
@@ -172,6 +173,48 @@ class DjangoStore:
             raise
         return event
 
+    def append_in_transaction(self, event):
+        """Join the caller's atomic block. An error invalidates that block."""
+        db = connections[self.using]
+        if not db.in_atomic_block:
+            raise RuntimeError("Requires transaction.atomic()")
+        with transaction.atomic(using=self.using, savepoint=False):
+            if _combined(db):
+                try:
+                    added = _insert_postgres(
+                        db, event, configured_mode(), skip_duplicates=True
+                    )
+                except OperationalError as exc:
+                    if getattr(
+                        getattr(exc.__cause__, "diag", None), "sqlstate", None
+                    ) in ("40001", "40P01"):
+                        raise RetryTransaction(event.stream) from exc
+                    raise
+                if added:
+                    notify_after_commit(db)
+                    return event
+            # Cold initialization, gaps, conflicts and unrelated constraints
+            # use append's existing classification and retry rules.
+            return self.append(event)
+
+    def append_many(self, events, *, limit=500):
+        """Append atomically, preserving input order within each stream."""
+        items = _batch(events, limit)
+        if not items:
+            return items
+        db = connections[self.using]
+        ordered = sorted(items, key=lambda e: (e.tenant, e.stream))
+        with transaction.atomic(using=self.using):
+            if _combined(db) and len(items) > 1:
+                from .bulk import insert
+
+                if insert(db, ordered):
+                    notify_after_commit(db)
+                    return items
+            for event in ordered:
+                self.append(event)
+        return items
+
     def drain(self, send, limit=100):
         """Fail fast and leave a failed delivery immediately eligible."""
         return deliver(self, send, limit, False, None)["delivered"]
@@ -221,4 +264,21 @@ class DjangoStore:
         rows = self.records.filter(
             tenant=tenant, stream=stream, revision__gt=offset
         ).order_by("revision")[:size]
-        return tuple(row.event() for row in rows)
+
+        def decode(schema, *fields):
+            if schema != 1:
+                raise ValueError("Unsupported stored event envelope")
+            return Event(*fields)
+
+        return tuple(
+            decode(*row)
+            for row in rows.values_list(
+                "envelope_schema",
+                "tenant",
+                "stream",
+                "revision",
+                "event_id",
+                "kind",
+                "body",
+            )
+        )

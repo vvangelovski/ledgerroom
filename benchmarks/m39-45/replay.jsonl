@@ -1,0 +1,30 @@
+{"operation": "one", "trial": 1, "rows": 500, "rate": 1829.9935941641004}
+{"operation": "bulk", "trial": 1, "rows": 500, "rate": 42056.714699880606}
+{"operation": "bulk", "trial": 2, "rows": 500, "rate": 41790.15008295043}
+{"operation": "one", "trial": 2, "rows": 500, "rate": 1710.9244794717822}
+{"operation": "one", "trial": 3, "rows": 500, "rate": 1651.6876934148709}
+{"operation": "bulk", "trial": 3, "rows": 500, "rate": 32050.852396484734}
+{"operation": "bulk", "trial": 4, "rows": 500, "rate": 41031.95352124767}
+{"operation": "one", "trial": 4, "rows": 500, "rate": 1865.6243668149739}
+{"operation": "one", "trial": 5, "rows": 500, "rate": 1647.9045856547489}
+{"operation": "bulk", "trial": 5, "rows": 500, "rate": 36026.08425792739}
+{"operation": "bulk", "trial": 6, "rows": 500, "rate": 33470.65651567828}
+{"operation": "one", "trial": 6, "rows": 500, "rate": 1705.5692797501688}
+{"operation": "one", "trial": 7, "rows": 500, "rate": 1823.8869900110813}
+{"operation": "bulk", "trial": 7, "rows": 500, "rate": 32212.343948192738}
+{"operation": "b3", "rows": 100000, "trial": 1, "rate": 174659.65030695303, "fold_s": 0.6180564579553902, "resume_s": 0.001157625112682581}
+{"operation": "b2", "rows": 100000, "trial": 1, "rate": 105554.01944410775, "fold_s": 1.0369203339796513, "resume_s": 0.0011546250898391008}
+{"operation": "b2", "rows": 100000, "trial": 2, "rate": 107650.55925168328, "fold_s": 1.0243418340105563, "resume_s": 0.001263416837900877}
+{"operation": "b3", "rows": 100000, "trial": 2, "rate": 193157.80318235233, "fold_s": 0.6029857909306884, "resume_s": 0.0011137081310153008}
+{"operation": "b3", "rows": 100000, "trial": 3, "rate": 194753.6768004587, "fold_s": 0.6092893329914659, "resume_s": 0.0012364170979708433}
+{"operation": "b2", "rows": 100000, "trial": 3, "rate": 107756.99505155538, "fold_s": 1.0332048749551177, "resume_s": 0.0013506659306585789}
+{"operation": "b2", "rows": 100000, "trial": 4, "rate": 102755.8080173361, "fold_s": 1.0152969581540674, "resume_s": 0.0011862078681588173}
+{"operation": "b3", "rows": 100000, "trial": 4, "rate": 194232.63411132892, "fold_s": 0.6000612918287516, "resume_s": 0.0013589169830083847}
+{"operation": "b3", "rows": 100000, "trial": 5, "rate": 199976.00288317027, "fold_s": 0.601780042052269, "resume_s": 0.001188791124150157}
+{"operation": "b2", "rows": 100000, "trial": 5, "rate": 107967.39554295152, "fold_s": 1.012273000087589, "resume_s": 0.0010119581129401922}
+{"operation": "b2", "rows": 100000, "trial": 6, "rate": 98876.93923036277, "fold_s": 1.0288012919481844, "resume_s": 0.0019166669808328152}
+{"operation": "b3", "rows": 100000, "trial": 6, "rate": 107095.30010731462, "fold_s": 0.6308435420505702, "resume_s": 0.0012035409454256296}
+{"operation": "b3", "rows": 100000, "trial": 7, "rate": 201850.02250823478, "fold_s": 0.5978989999275655, "resume_s": 0.0014662921894341707}
+{"version": "0.1.0b3", "rows": 100000, "peak_bytes": 240655}
+{"operation": "b2", "rows": 100000, "trial": 7, "rate": 109375.64868036589, "fold_s": 1.0740874579641968, "resume_s": 0.001391333993524313}
+{"version": "0.1.0b2", "rows": 100000, "peak_bytes": 427288}

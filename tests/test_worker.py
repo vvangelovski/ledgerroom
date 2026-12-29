@@ -12,11 +12,32 @@ class Worker(TransactionTestCase):
     def test_options(self):
         for args in [
             ("stats", "--loop"),
+            ("work", "--adaptive"),
             ("work", "--idle-seconds", "1"),
             ("work", "--loop", "--idle-seconds", "0"),
         ]:
             with self.assertRaises(CommandError):
                 call_command("ledger_outbox", *args)
+
+    def test_adaptive(self):
+        waits = []
+
+        def wait(delay, stopped):
+            waits.append(delay)
+            if len(waits) == 4:
+                DjangoStore().append(entry())
+            return False
+
+        with patch.object(Listener, "wait", side_effect=wait):
+            run_loop(
+                DjangoStore(),
+                idle_seconds=1,
+                adaptive=True,
+                send=lambda _: None,
+                stopped=lambda: len(waits) == 5,
+                report=lambda _: None,
+            )
+        self.assertEqual(waits, [0.25, 0.5, 1, 1, 0.25])
 
     def test_poll(self):
         store = DjangoStore()

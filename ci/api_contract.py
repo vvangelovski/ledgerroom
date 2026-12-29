@@ -14,11 +14,11 @@ settings.configure(INSTALLED_APPS=["ledgerroom.django"])
 django.setup()
 
 SURFACE = {
-    "ledgerroom": "Event Event.from_payload Capabilities MemoryStore MemoryStore.read MemoryStore.append Store.read Store.append",
+    "ledgerroom": "Event Event.from_payload Capabilities MemoryStore MemoryStore.read MemoryStore.append MemoryStore.append_many Store.read Store.append",
     "ledgerroom.schema": "Family Decoded Registry Registry.decode Registry.replay Registry.check_history",
     "ledgerroom.streams": "Page read_page iter_events",
     "ledgerroom.projections": "Projection Projection.run Projection.key Snapshot MemorySnapshots",
-    "ledgerroom.django.store": "DjangoStore DjangoStore.read DjangoStore.append DjangoStore.work DjangoStore.work_batch DjangoStore.archive DjangoStore.drain",
+    "ledgerroom.django.store": "DjangoStore DjangoStore.read DjangoStore.append DjangoStore.append_many DjangoStore.append_in_transaction DjangoStore.work DjangoStore.work_batch DjangoStore.archive DjangoStore.drain",
     "ledgerroom.django.projections": "DjangoSnapshots inspect_projection resume_rebuild",
     "ledgerroom.django.delivery": "RetryPolicy metrics redrive",
     "ledgerroom.django.recovery": "checkpoint restore verify_local",

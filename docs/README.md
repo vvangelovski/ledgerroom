@@ -14,6 +14,9 @@ synthetic data. You can run the tutorials without credentials.
 | What you need | Where to start |
 | --- | --- |
 | A business change and its event must commit together | [Add a ledger to an existing model](adoption.md) |
+| A file import must succeed as a unit | [Import and retry](imports.md) |
+| A production queue is growing | [Capacity planning](performance.md) |
+| Another history library already owns the data | [Stage a migration](migration.md) |
 | A worker may crash after a successful external request | [Recover a partial delivery](batches.md) |
 | A dashboard must catch up without reading every event again | [Projections](projections.md) and [paging](streams.md) |
 | The meaning of a field changed last year | [Read multiple schema versions](schemas.md) |

@@ -93,6 +93,26 @@ class RetryPolicy:
 
 
 def queue(using, destination=None):
+    db = connections[using]
+    if db.vendor == "postgresql" and destination in ("archive", "send"):
+        dual = configured_mode()
+        with db.cursor() as c:
+            c.execute(
+                """SELECT (SELECT dual FROM ledgerroom_outboxmode WHERE id=1),
+                EXISTS(SELECT FROM ledgerroom_pending WHERE archive_only <> %s),
+                EXISTS(SELECT FROM ledgerroom_sendpending)""",
+                [dual],
+            )
+            actual, wrong, sends = c.fetchone()
+        if actual is not None and actual != dual:
+            raise RuntimeError("Outbox mode differs from the database")
+        if dual and wrong:
+            raise RuntimeError("Drain legacy jobs before enabling dual delivery")
+        if not dual and (wrong or sends):
+            raise RuntimeError("Finish both queues before disabling dual delivery")
+        if dual and destination == "send":
+            return SendPending.objects.using(using)
+        return Pending.objects.using(using).filter(archive_only=dual)
     dual = check_mode(using)
     if destination not in (None, "archive", "send") or (dual and not destination):
         raise ValueError("Specify archive or send")

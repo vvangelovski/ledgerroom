@@ -5,7 +5,7 @@
 Record business events alongside Django writes, replay them in order and
 deliver them after commit. The Python core also runs without Django.
 
-**0.1.0b2 · unpublished candidate** · Python 3.12+ · [Documentation](docs/README.md) · [Upgrade guide](docs/release.md)
+**0.1.0b3 · unpublished candidate** · Python 3.12+ · [Documentation](docs/README.md) · [Upgrade guide](docs/release.md)
 
 Choose Ledgerroom when you can name the business action and need to
 recover it later. For example, record who requested a repair and which
@@ -49,6 +49,8 @@ determines whether an administrator can remove an archived version.
 
 | I want to… | Start here |
 | --- | --- |
+| Import a file atomically or retry a command | [Inspection import](docs/imports.md) |
+| Size a queue or migrate from a history package | [Capacity](docs/performance.md) and [migration](docs/migration.md) |
 | Read long streams, resume rebuilds or check queue health | [Operations walkthrough](docs/streams.md) |
 | Try an event stream without dependencies | [In-memory example](#try-a-stream) |
 | Add history to an existing Django write | [Standalone lending example](docs/adoption.md) |

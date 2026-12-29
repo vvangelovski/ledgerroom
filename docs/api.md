@@ -1,6 +1,6 @@
 # Beta API baseline
 
-Version 0.1.0b2 is a prerelease. The [candidate contract](../ci/api.json)
+Version 0.1.0b3 is a prerelease. The [candidate contract](../ci/api.json)
 records import paths, callable parameter names, order, defaults and keyword
 boundaries. CI checks the installed wheel against this file. Changes require
 an explicit review and changelog entry. During beta, preserve these call
@@ -9,12 +9,12 @@ or versions. Review behavioral compatibility separately. Review the changelog be
 
 | Import | Entry points |
 | --- | --- |
-| ledgerroom | Event, Store, MemoryStore, Capabilities, Conflict, Collision, __version__ |
+| ledgerroom | Event, Store, MemoryStore, MemoryStore.append_many, Capabilities, Conflict, Collision, __version__ |
 | ledgerroom.streams | Page, read_page, iter_events |
 | ledgerroom.projections | Projection, Snapshot, MemorySnapshots, StaleSnapshot |
 | ledgerroom.django.projections | DjangoSnapshots, inspect_projection, resume_rebuild |
 | ledgerroom.schema | Registry, Family, Decoded, SchemaError |
-| ledgerroom.django.store | DjangoStore, DjangoStore.work_batch |
+| ledgerroom.django.store | DjangoStore, DjangoStore.work_batch, [append_many and append_in_transaction](imports.md) |
 | ledgerroom.django.delivery | RetryPolicy, DestinationUnavailable, metrics, redrive |
 | ledgerroom.django.recovery | checkpoint, restore, verify_local |
 | ledgerroom.s3 | S3Archive, Receipt, Unverified |

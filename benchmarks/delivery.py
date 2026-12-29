@@ -211,7 +211,11 @@ def measure(mode, app, trial, new, cycle, steps, model, count):
         assert pending() == before - 1
         result["commands"] = commands
     if os.getenv("BATCH_SEND"):
-        result["mode"] = "batch"
+        result["mode"] = "b2batch" if os.getenv("BEFORE") else "batch"
     elif os.getenv("BEFORE"):
-        result["mode"] = "previous"
+        result["mode"] = (
+            ("b1" if os.getenv("BEFORE") == "b1" else "b2")
+            if os.getenv("M45")
+            else "previous"
+        )
     print(json.dumps(result))

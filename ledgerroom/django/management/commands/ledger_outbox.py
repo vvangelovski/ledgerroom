@@ -31,6 +31,11 @@ class Command(BaseCommand):
         parser.add_argument("--database", default="default")
         parser.add_argument("--record", type=int, action="append")
         parser.add_argument("--loop", action="store_true")
+        parser.add_argument(
+            "--adaptive",
+            action="store_true",
+            help="Back off from 250 ms to the configured idle limit after empty polls",
+        )
         parser.add_argument("--idle-seconds", type=int)
         parser.add_argument("--limit", type=int)
         parser.add_argument(
@@ -52,6 +57,8 @@ class Command(BaseCommand):
             or options["destination"] == "archive"
         ):
             raise CommandError("Use --batch-size 1 to 128 for sender work only")
+        if options["adaptive"] and (action != "work" or not options["loop"]):
+            raise CommandError("Use --adaptive with work --loop")
         idle = options["idle_seconds"]
         if options["loop"] and action != "work":
             raise CommandError("Only work accepts --loop")
@@ -139,6 +146,7 @@ class Command(BaseCommand):
                     return run_loop(
                         store,
                         idle_seconds=idle or 30,
+                        adaptive=options["adaptive"],
                         report=lambda r: self.stdout.write(
                             json.dumps(r, sort_keys=True)
                         ),

@@ -89,7 +89,12 @@ elif mode == "es":
 elif mode == "ledger":
     from ledgerroom import __version__
 
-    if os.getenv("BEFORE") and os.getenv("M38"):
+    if os.getenv("M45"):
+        assert (
+            __version__
+            == {"1": "0.1.0b2", "b1": "0.1.0b1", None: "0.1.0b3"}[os.getenv("BEFORE")]
+        )
+    elif os.getenv("BEFORE") and os.getenv("M38"):
         assert __version__ == "0.1.0b2.dev0"
     elif os.getenv("M38"):
         assert __version__ == "0.1.0b2"
@@ -119,9 +124,12 @@ def capture(sender, instance, **kw):
             dict(actor=e.actor, action=e.action, reason=e.reason, priority=e.priority)
         )
     if mode == "ledger":
-        store.append(
-            Entry(tenant, stream, j.revision, f"event/{e.pk}", "action.v1", body)
+        append = (
+            store.append_in_transaction
+            if os.getenv("M45") and not os.getenv("BEFORE")
+            else store.append
         )
+        append(Entry(tenant, stream, j.revision, f"event/{e.pk}", "action.v1", body))
     else:
         recorder.insert_events(
             [StoredEvent(uuid.UUID(int=j.pk), j.revision, "action.v1", body.encode())]
@@ -378,7 +386,9 @@ print(
         dict(
             app=app,
             probes=probes() if faults else None,
-            mode="previous"
+            mode=("b1" if os.getenv("BEFORE") == "b1" else "b2")
+            if os.getenv("BEFORE") and os.getenv("M45")
+            else "previous"
             if os.getenv("BEFORE") and os.getenv("M38")
             else "beta"
             if mode == "ledger" and __version__ == "0.1.0b1" and os.getenv("BASELINE")
