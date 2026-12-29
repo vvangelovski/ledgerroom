@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime, timedelta, timezone
 import json
+import os
 import re
 import uuid
 
@@ -71,10 +72,25 @@ def verify(client, bucket, owner, run_id, *, write=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("profile", "bucket", "region", "account"):
+    auth = parser.add_mutually_exclusive_group(required=True)
+    auth.add_argument("--profile")
+    auth.add_argument("--github-oidc", action="store_true")
+    for name in ("bucket", "region", "account"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--write-one-day-compliance", action="store_true")
     args = parser.parse_args()
+    if args.github_oidc and (
+        os.getenv("GITHUB_ACTIONS") != "true"
+        or not all(
+            os.getenv(key)
+            for key in (
+                "AWS_ACCESS_KEY_ID",
+                "AWS_SECRET_ACCESS_KEY",
+                "AWS_SESSION_TOKEN",
+            )
+        )
+    ):
+        parser.error("GitHub Actions temporary credentials required")
     if not re.fullmatch(r"[0-9]{12}", args.account) or not re.fullmatch(
         r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", args.bucket
     ):

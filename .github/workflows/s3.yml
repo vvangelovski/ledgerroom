@@ -1,0 +1,55 @@
+name: Verify AWS S3
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Write creates a synthetic object under one day of compliance retention
+        type: choice
+        options: [preflight, write]
+        default: preflight
+        required: true
+permissions:
+  contents: read
+  id-token: write
+concurrency: ledgerroom-sandbox
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      REGION: ${{ vars.AWS_REGION }}
+      BUCKET: ${{ vars.S3_BUCKET }}
+      ROLE: ${{ vars.AWS_ROLE_ARN }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Validate configuration and wheel
+        run: |
+          test -n "$REGION" && test -n "$BUCKET" && test -n "$ROLE" || exit 1
+          [[ "$ROLE" =~ ^arn:aws:iam::([0-9]{12}):role/ ]] || exit 1
+          echo "ACCOUNT=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          echo "::add-mask::$BUCKET"
+          echo "::add-mask::$ROLE"
+          python -m pip wheel --no-deps --wheel-dir candidate .
+          sha256sum candidate/*.whl
+          python -m pip install candidate/*.whl boto3==1.45.9
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+          role-duration-seconds: 900
+          role-session-name: ledgerroom-${{ github.run_id }}
+          inline-session-policy: >-
+            {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:Get*","s3:ListBucket"${{ inputs.mode == 'write' && ',"s3:PutObject"' || '' }}],"Resource":"*"}]}
+      - name: Verify candidate
+        run: |
+          args=()
+          if [[ "$MODE" == write ]]; then args+=(--write-one-day-compliance); fi
+          python -I ci/aws_s3.py --github-oidc --account "$ACCOUNT" --region "$REGION" --bucket "$BUCKET" "${args[@]}"

@@ -74,3 +74,41 @@ class Probe(unittest.TestCase):
                 self.assertEqual(failure.exception.code, 1)
                 self.assertIn(reason, err.getvalue())
         self.assertNotIn("Versions", s3.list_object_versions(Bucket=bucket))
+
+    def test_oidc_requires_temporary_credentials(self):
+        import io
+        from ci.aws_s3 import main
+
+        args = [
+            "probe",
+            "--github-oidc",
+            "--bucket",
+            "ledgerroom-sandbox",
+            "--region",
+            "us-east-1",
+            "--account",
+            "123456789012",
+        ]
+        with (
+            patch("sys.argv", args),
+            patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}, clear=True),
+            patch("sys.stderr", new_callable=io.StringIO) as err,
+            patch("ci.aws_s3.boto3.Session") as session,
+        ):
+            with self.assertRaises(SystemExit):
+                main()
+            session.assert_not_called()
+            self.assertIn("temporary credentials required", err.getvalue())
+            with patch.dict(
+                "os.environ",
+                dict.fromkeys(
+                    ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"],
+                    "test",
+                ),
+            ):
+                session.return_value.get_available_regions.return_value = []
+                with self.assertRaises(SystemExit):
+                    main()
+                session.assert_called_once_with(
+                    profile_name=None, region_name="us-east-1"
+                )

@@ -4,6 +4,19 @@ Status for 0.1.0b1 is **pending**. No live calls run on push, on a
 schedule or during the release rehearsal. CI exercises the probe with
 Moto. Record a live pass before tagging or publishing.
 
+## Manual GitHub Actions check
+
+Set repository variables AWS_REGION, S3_BUCKET and AWS_ROLE_ARN from the
+sandbox stack outputs. Restrict the role to this repository's main branch
+OIDC subject and the sts.amazonaws.com audience. Use Actions → Verify AWS S3
+→ Run workflow on main. Start with preflight. Its session excludes PutObject.
+Only choose write with explicit approval for the retained object and costs.
+
+The run builds a wheel from the selected main commit, prints its SHA-256
+and runs the probe in isolated Python. Record the commit, digest and run URL.
+If the digest differs from the release wheel, verify that exact artifact
+separately using the local steps below before release.
+
 ## Prepare the sandbox
 
 Use an existing, dedicated, private AWS S3 general purpose bucket in the
