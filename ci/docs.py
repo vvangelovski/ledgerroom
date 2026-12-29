@@ -10,6 +10,7 @@ for filename in (
     "docs/first-delivery.md",
     "docs/projections.md",
     "docs/streams.md",
+    "docs/adoption.md",
 ):
     source = Path(filename).read_text()
     block = source.split("```python\n", 1)[1].split("```")[0]

@@ -2,6 +2,8 @@
 
 ## 0.1.0.dev1 (unreleased)
 
+- Check the candidate API and rehearse wheel upgrades, backup restoration and standalone Django adoption. No runtime or migration changes in this rehearsal.
+
 - Add revision pages, resumable verified Django rebuilds, historical schema fixtures and queue diagnostics.
 - Exercise maintenance history and refresh pinned downstream compatibility checks.
 

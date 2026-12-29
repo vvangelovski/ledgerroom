@@ -11,7 +11,7 @@ unset PYTHONPATH LAB_POSTGRES
 grep -v '^ledgerroom @ ' "$lab/requirements-ledger.txt" > "$work/lab.txt"
 # Resolve the relative include against the lab checkout.
 sed "s|^-r requirements.txt$|-r $lab/requirements.txt|" "$work/lab.txt" > "$work/install.txt"
-uv pip install --python "$work/env/bin/python" "$root" -r "$work/install.txt" 'psycopg[binary]==3.3.11'
+uv pip install --python "$work/env/bin/python" "${LEDGER_WHEEL:-$root}" -r "$work/install.txt" 'psycopg[binary]==3.3.11'
 uv pip check --python "$work/env/bin/python"
 cd "$lab"
 sh verify-ledger.sh

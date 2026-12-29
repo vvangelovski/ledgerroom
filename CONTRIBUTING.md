@@ -45,3 +45,12 @@ the maintenance lab with the candidate package in a temporary environment.
 It uses the same PostgreSQL switch and runs all three dispatchers on each
 database. Providers are local doubles. Use the weekly workflow's Roomkit
 revision, which includes the separate maintenance dependency set.
+
+## Beta rehearsal
+
+Follow [the release runbook](docs/release.md). For a proposed change to
+the public contract, inspect the diff from
+`PYTHONPATH=. python ci/api_contract.py --show` in a Django environment
+with the S3 extra installed. Update ci/api.json only after reviewing
+compatibility, migration instructions and tests. The release job checks
+the wheel independently. Run `python ci/docs.py` for the executable guides.

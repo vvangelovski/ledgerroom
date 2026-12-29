@@ -4,7 +4,7 @@
 
 Keep a history of business events in Python. Replay a stream to rebuild state, or use Django to save events alongside your application data and queue them for delivery.
 
-**Early prototype.** The API may change. Install from this checkout with Python 3.10+.
+**Pre-alpha.** The [beta rehearsal](docs/release.md) checks upgrades and rollback. The [API baseline](docs/api.md) is under review. Install from this checkout with Python 3.10+.
 
 Keep personal data and secrets out of archives. The store checks revisions and event identities. Enforced retention depends on the storage backend and its configuration.
 
@@ -12,6 +12,7 @@ Keep personal data and secrets out of archives. The store checks revisions and e
 | --- | --- |
 | Read long streams, resume rebuilds or check queue health | [Operations walkthrough](docs/streams.md) |
 | Try an event stream without dependencies | [In-memory example](#try-a-stream) |
+| Add history to an existing Django write | [Standalone lending example](docs/adoption.md) |
 | Inspect, verify or rebuild a projection | [Projections and snapshots](docs/projections.md) |
 | Verify a Django commit, rollback and delivery | [Runnable SQLite walkthrough](docs/first-delivery.md) |
 | Handle retries or a destination outage | [Workers](docs/workers.md) and [operations](docs/operations.md) |
