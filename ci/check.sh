@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+python ci/docs.py
 ruff check ledgerroom tests examples
 ruff format --check ledgerroom tests examples
 python -S -m unittest tests.test_core tests.test_schema tests.test_wire

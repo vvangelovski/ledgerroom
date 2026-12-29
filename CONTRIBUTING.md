@@ -12,3 +12,20 @@ sh ci/check.sh full
 The full suite needs running Podman. It creates disposable PostgreSQL, MySQL and RustFS containers. The wheel check creates an isolated environment and runs migrations outside the checkout. Run before pushing. Record the backend versions and failures. Do not publish from this script.
 
 Hosted Linux runners set LEDGER_CONTAINER_ENGINE=docker. Local checks default to Podman. Both paths use the same disposable database and recovery scripts.
+
+## Upgrade and failure drills
+
+The normal suite migrates populated 0007 tables to the latest schema using Django's migration executor. It checks a dual outbox, expired lease, parked sender, receipt and tenant histories. The PostgreSQL and MySQL example runners exercise this same test. This covers the historical schema, not a rolling deployment of two application versions.
+
+Run the two complete README and SQLite examples with `python ci/docs.py`. It also checks local Markdown file targets.
+
+On POSIX with the Django extra installed, run the scheduled checks locally with Podman and the example dependencies from the full suite.
+
+```sh
+python -m pip install hypothesis==6.179.0
+python -m ci.resilience
+sh examples/history/podman.sh postgresql
+sh examples/history/podman.sh mysql
+```
+
+The drill generates in-memory histories, kills real SQLite worker processes before and after a local file write, advances lease expiry and closes a socket peer. Redelivery after the write is expected. The Resilience workflow runs these drills twice a week and on demand with Python 3.14 and Django 6.x. The regular full job retains Python 3.12 and Django 5.2.

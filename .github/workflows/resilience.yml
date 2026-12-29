@@ -1,0 +1,26 @@
+name: Resilience
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "27 3 * * 2,5"
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - run: python -m pip install 'hypothesis==6.179.0' '.[django,s3]' 'Django>=6,<7' 'psycopg[binary]' 'PyMySQL[rsa]' -r examples/stock/requirements.txt -r examples/history/requirements.txt
+      - run: python -m ci.resilience
+      - run: sh examples/history/podman.sh postgresql
+        env:
+          LEDGER_CONTAINER_ENGINE: docker
+      - run: sh examples/history/podman.sh mysql
+        env:
+          LEDGER_CONTAINER_ENGINE: docker
