@@ -32,7 +32,9 @@ The drill generates in-memory histories, kills real SQLite worker processes befo
 
 ### Weekly compatibility
 
-Run `sh ci/distribution.sh` with uv to install the source distribution twice, once per optional extra. In a disposable virtual environment with Roomkit's five-project dependencies, `sh ci/downstream.sh ../mailroom ../django-roomkit` replaces the installed Ledgerroom with this checkout and runs both consumers on SQLite. The workflow pins their commits and leaves Roomkit's published baseline untouched.
+Run `sh ci/distribution.sh` with uv to install the source distribution twice, once per optional extra. In a disposable virtual environment with Roomkit's five-project dependencies, `sh ci/downstream.sh ../mailroom ../django-roomkit` replaces the installed Ledgerroom with this checkout and runs both consumers on SQLite. The weekly workflow also runs both consumers on PostgreSQL 16. For a local repeat set LEDGER_TEST_CONSUMERS_PG=1 and PGHOST, PGPORT, PGUSER and PGPASSWORD for a disposable server with test database creation privileges.
+
+Use the consumer revisions in .github/workflows/weekly.yml. In a fresh Python 3.12 virtual environment install the Makerroom integrated requirements with the Frontroom and django-backroom lines removed, plus all five Git references from compatibility/rooms.txt. The script checks the installed Git sources and confirms that Mailroom and Roomkit pin the same Ledgerroom revision before replacing it with the working tree. Recreate the baseline environment before repeating. Keep consumer pins on the tested runtime commit when a later Ledgerroom commit changes only CI and documentation. This avoids circular Git pins.
 
 The weekly workflow also runs the PostgreSQL worker benchmark and records throughput in the job summary. Compare several runs before investigating a slowdown. Shared runners vary. The Django development branch job is advisory. See the installed commit in its pip freeze output.
 
