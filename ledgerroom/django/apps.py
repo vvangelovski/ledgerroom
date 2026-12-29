@@ -20,6 +20,12 @@ def check_settings(app_configs=None, **kwargs):
     from .delivery import RetryPolicy, outage_types
 
     errors = []
+    for key, code in [
+        ("LEDGERROOM_REQUIRE_GUARD", "E006"),
+        ("LEDGERROOM_NOTIFY", "E007"),
+    ]:
+        if type(getattr(settings, key, False)) is not bool:
+            errors.append(Error(f"{key} must be boolean", id=f"ledgerroom.{code}"))
     dual = getattr(settings, "LEDGERROOM_DUAL_OUTBOX", False)
     if type(dual) != bool:
         errors.append(
@@ -59,6 +65,20 @@ def check_identifiers(app_configs=None, databases=None, **kwargs):
     errors = []
     for alias in databases or ():
         db = connections[alias]
+        from django.conf import settings
+        from .guard import status
+
+        if (
+            db.vendor == "postgresql"
+            and getattr(settings, "LEDGERROOM_REQUIRE_GUARD", False)
+            and not status(alias)["installed"]
+        ):
+            errors.append(
+                Error(
+                    f"Missing or invalid Ledgerroom guard on {alias}",
+                    id="ledgerroom.E006",
+                )
+            )
         if db.vendor != "mysql":
             continue
         table = Record._meta.db_table

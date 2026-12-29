@@ -2,6 +2,7 @@
 
 ## 0.1.0.dev1 (unreleased)
 
+- Add an optional PostgreSQL event guard and runtime privilege report.
 - Distinguish PostgreSQL event races, transaction aborts and unrelated integrity errors.
 - Migration 0005 uses exact comparisons for MySQL identifiers. See SECURITY.md before upgrading.
 - Freeze the six-field archive envelope and enforce its 64 MiB encoded limit at construction. Earlier oversized rows need separate handling before upgrading.

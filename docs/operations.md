@@ -28,3 +28,35 @@ For credential rotation provision the replacement through your secret manager. V
 ## Recovery and sizing
 
 Run the [recovery drill](recovery.md) after upgrades. Set a checkpoint schedule from the maximum acceptable loss window and measure restoration time against your recovery target. An incremental checkpoint reads all preceding manifest pages and only new event bodies. A full restore reads every manifest page and event body. Missing retention headers add a HEAD request per affected object. Include these requests, retrieval fees, temporary storage and locked versions in cost estimates. Back up sender state independently. Checkpoints do not recreate delivery obligations.
+
+## Optional PostgreSQL event guard
+
+After migrations, run `manage.py ledger_guard install --apply` as the
+table owner. Omit --apply for a dry run. Use `ledger_guard status` as the
+runtime role and check installed and role_restricted. Each command accepts
+--database ALIAS. Enable LEDGERROOM_REQUIRE_GUARD after installation and
+run `manage.py check --database default` during deployment. The check
+enforces trigger presence and definition. Check role privileges separately.
+
+Example grants for a fresh runtime role in the default schema, separate
+from the owner, with no privileged memberships:
+
+```sql
+CREATE ROLE ledger_app LOGIN;
+GRANT USAGE ON SCHEMA public TO ledger_app;
+GRANT SELECT, INSERT ON ledgerroom_record TO ledger_app;
+GRANT USAGE ON SEQUENCE ledgerroom_record_id_seq TO ledger_app;
+GRANT SELECT, INSERT ON ledgerroom_outboxmode TO ledger_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ledgerroom_pending,
+  ledgerroom_sendpending, ledgerroom_destinationpause TO ledger_app;
+GRANT SELECT, INSERT ON ledgerroom_archivereceipt TO ledger_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ledgerroom_projectionstate TO ledger_app;
+```
+
+Keep schema creation and function ownership with trusted operators.
+Reserve the ledgerroom_reject_change() function and ledgerroom_record_no_change
+and ledgerroom_record_no_truncate trigger names for this command.
+The guard blocks flush and test teardown. Install only on the intended
+database. Use `ledger_guard remove --apply` as owner in a controlled
+maintenance window and reinstall before resuming writes. Checkpoint
+restore can insert into a guarded empty database.

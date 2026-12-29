@@ -49,6 +49,16 @@ class Recovery(TransactionTestCase):
         ArchiveReceipt.objects.all().delete()
         Record.objects.all().delete()
 
+    def test_guarded_restore(self):
+        from django.db import connection
+        from ledgerroom.django import guard
+
+        if connection.vendor != "postgresql":
+            self.skipTest("PostgreSQL only")
+        guard.install()
+        self.addCleanup(guard.remove)
+        self.assertEqual(restore(*self.args, apply=True), len(self.events))
+
     def empty(self):
         for model in (Record, Pending, ArchiveReceipt):
             self.assertFalse(model.objects.exists())

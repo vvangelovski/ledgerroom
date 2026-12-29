@@ -9,3 +9,10 @@ Treat builds before migration 0005 as unsafe for MySQL tenant separation. Stop t
 Applications must authorize and scope every read and write. Commands run across all tenants. Database operators can change local history. Restrict modification privileges, separate archive administration from application credentials and retain checkpoint references independently. A checkpoint covers only its recorded prefix.
 
 Do not archive personal data, credentials or secrets. Use opaque references and keep identifying data in a separately managed system. Event bodies and recovery staging files contain plaintext. Protect temporary disks and backups. Locked objects may remain readable throughout retention. There is no built-in erasure mechanism. Examples use synthetic data.
+
+The optional PostgreSQL guard rejects UPDATE, DELETE and TRUNCATE on
+events. Owners, privileged roles and administrators can alter or bypass
+it. Status checks current effective privileges and trigger definitions,
+without auditing possible SET ROLE paths, privileged functions or future
+grants. INSERT can still create false events. Keep independently trusted
+checkpoint references and storage retention controls. See [role setup](docs/operations.md).

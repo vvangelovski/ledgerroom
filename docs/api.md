@@ -21,6 +21,7 @@ For upgrade safety stop writers and workers before migrations, take a tested bac
 
 | Setting | Meaning |
 | --- | --- |
+| LEDGERROOM_REQUIRE_GUARD | Boolean, default false. E006 checks PostgreSQL triggers on explicit database checks. |
 | LEDGERROOM_DUAL_OUTBOX | Boolean, default false. The database stores the selected mode. |
 | LEDGERROOM_SEND | Sender callable or dotted path accepting one Event. |
 | LEDGERROOM_ARCHIVE_FACTORY | Zero-argument factory or dotted path returning the archive adapter. |
@@ -44,3 +45,8 @@ Roll back and retry the entire business transaction with bounded backoff.
 The caller owns the outer commit, which may still raise a driver-backed
 OperationalError (40001 or 40P01) after append returns. Never retry arbitrary
 database errors or repeat external side effects inside a retry loop.
+
+Use ledger_guard status|install|remove [--database ALIAS] [--apply].
+The ledgerroom.django.guard module provides status, install and remove,
+each accepting using="default". Only the CLI defaults to dry run for
+changes. See [operations](operations.md) for role and teardown requirements.
