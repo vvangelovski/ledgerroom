@@ -2,6 +2,8 @@
 
 Stop producers and workers before applying migrations through 0008 with `python manage.py migrate`. Restart all producers and workers on the new version. Use the same mode and retry policy across each deployment. By default each event has one pending row.
 
+New to the outbox? [Run a delivery in memory](first-delivery.md) before connecting a real destination.
+
 ## Default mode with one destination
 
 Set `LEDGERROOM_ARCHIVE_FACTORY` as described in [archive setup](archive.md) or set `LEDGERROOM_SEND` to a callable or its dotted path. A sender accepts one Event, returns after success and raises on failure. In default mode the work command refuses both settings together. Archive delivery requires USE_TZ.
@@ -13,6 +15,7 @@ LEDGERROOM_RETRY = {
     "lease_seconds": 60,
     "initial_seconds": 5,
     "max_seconds": 3600,
+    "pause_seconds": 60,
 }
 ```
 
@@ -32,11 +35,26 @@ The first pending revision of each tenant and stream can be claimed. A condition
 
 Delivery is at least once with retries and operator intervention. Consumers must deduplicate by tenant and event ID. A slow sender can still complete externally after its replacement. Enforce revision order at the destination if late duplicates matter.
 
-Claims count toward the attempt limit even when a worker crashes. Callback failures delay retries by 5, 10, 20 and 40 seconds by default. The fifth failed attempt parks the row. A final crashed attempt is parked on a subsequent poll after expiry. Later revisions wait behind that row. Other streams can proceed. The older drain and archive helpers retain fail-fast behavior. Do not mix them with scheduled workers.
+Claims count toward the attempt limit even when a worker crashes. Ordinary per-event failures delay retries by 5, 10, 20 and 40 seconds by default. The fifth failed attempt parks the row. A final crashed attempt is parked on a subsequent poll after expiry. Later revisions wait behind that row. Other streams can proceed. The older drain and archive helpers retain fail-fast behavior. Do not mix them with scheduled workers.
+
+## Choose the callback boundary
+
+A worker acknowledges the entire callback. Suppose it emails a customer, then calls a CRM and the connection times out. The next delivery starts at the email step again. A timeout can also mean the CRM applied the write and lost the reply.
+
+| What happened | Worker behavior | What to check |
+| --- | --- | --- |
+| Callback returned normally | Acknowledges the event if the lease still belongs to this worker | Confirm the callback persisted or completed its work. A false return value still counts as success. |
+| Ordinary event-specific exception | Backs off that event and eventually parks it | Inspect the failing event and earlier revisions of its stream. |
+| Built-in `TimeoutError`, `ConnectionError` or `DestinationUnavailable` | Pauses that destination across streams and tenants on the database and refunds the attempt | Check provider health and reconcile uncertain writes before repeating side effects. |
+| Worker died after a remote write | Another worker can retry after lease expiry | Look up the remote result using a stable operation identifier. |
+
+For multiple independent effects, a callback can commit a local delivery plan and return. In one transaction, insert a unique parent keyed by tenant and event ID and its child jobs. On replay, reuse the original plan, even if it had no recipients. Give each child a stable destination and target identity. The application owns dispatch and reconciliation of these jobs. In this design, Ledgerroom's delivered count measures accepted plans.
+
+See the [Mailroom comparison](https://github.com/vvangelovski/mailroom/tree/87c2e6a) for a runnable fault simulation. It uses synthetic data and requires no provider credentials.
 
 ## Monitor and redrive
 
-The work command emits JSON with delivered, retried, dead and lost counts. Lost means another operation superseded the claim. Handled delivery failures can yield a successful process exit. Alert on dead letters and repeated lost claims. Investigate database errors separately. An acknowledgment failure leaves the lease to expire.
+The work command emits JSON with delivered, retried, dead and lost counts, plus `paused=1` during a destination outage. Lost means another operation superseded the claim. Handled delivery failures can yield a successful process exit. Alert on dead letters and repeated lost claims. Investigate database errors separately. An acknowledgment failure leaves the lease to expire.
 
 Stats are approximate during concurrent writes. Total includes blocked rows. Ready counts eligible stream heads, including expired heads. Leased, delayed, expired and dead describe current queue state. These are gauges, not historical totals. Capture batch results externally for trends.
 

@@ -6,7 +6,17 @@ Keep a history of business events in Python. Replay a stream to rebuild state, o
 
 **Early prototype.** The API may change. Install from this checkout with Python 3.10+.
 
-Keep personal data and secrets out of archives. See the [API](docs/api.md), [security boundaries](SECURITY.md), [changes](CHANGELOG.md) and [local checks](CONTRIBUTING.md) and [operations runbook](docs/operations.md).
+Keep personal data and secrets out of archives. The store checks revisions and event identities. Enforced retention depends on the storage backend and its configuration.
+
+| I want to… | Start here |
+| --- | --- |
+| Try an event stream without dependencies | [In-memory example](#try-a-stream) |
+| Verify a Django commit, rollback and delivery | [Runnable SQLite walkthrough](docs/first-delivery.md) |
+| Handle retries or a destination outage | [Workers](docs/workers.md) and [operations](docs/operations.md) |
+| Retain and restore history | [Archive setup](docs/archive.md) and [recovery](docs/recovery.md) |
+| Upgrade an existing installation | [Changes](CHANGELOG.md), [schema evolution](docs/schemas.md) and [upgrade procedure](docs/operations.md#upgrade-and-mode-changes) |
+
+[API reference](docs/api.md) · [Security boundaries](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Try a stream
 
@@ -57,7 +67,7 @@ The default outbox has one destination. Opt into [independent archive and sender
 
 For concurrent delivery, use [leased workers, retries and dead letters](docs/workers.md). [Verify local event hashes](docs/recovery.md#verify-local-data-against-an-independent-checkpoint) against an independent checkpoint.
 
-Run `store.drain(send)` from a single worker outside transactions. The callback receives one event and should raise on failure. Deduplicate by tenant and event ID. A crash after sending can cause redelivery.
+For a single fail-fast worker, use `store.drain(send)` outside transactions. Keep it separate from scheduled `work()` batches. The callback receives one event and should raise on failure. Deduplicate by tenant and event ID. A crash after sending can cause redelivery.
 
 [Optional S3 archive](docs/archive.md) verifies event bytes and retention before saving a version-specific receipt. [Audit and recover receipts](docs/archive.md#audit-and-recover-receipts) with Django management commands. Tested with RustFS in Podman and a stubbed AWS client.
 
@@ -66,7 +76,7 @@ Run `store.drain(send)` from a single worker outside transactions. The callback 
 ## Local checks
 
 ```sh
-python -S -m unittest tests.test_core tests.test_schema
-python -m django test --settings=tests.settings
+python -S -m unittest tests.test_core tests.test_schema tests.test_wire
+python -m django test tests --settings=tests.settings
 python -m django makemigrations --check --dry-run --settings=tests.settings
 ```
