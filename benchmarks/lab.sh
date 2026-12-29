@@ -6,12 +6,22 @@ export PGDATABASE=ledgerroom_lab
 export PGPASSWORD=$(python -c 'import secrets;print(secrets.token_hex(24))')
 box=$("$engine" run --rm -d -p 127.0.0.1::5432 -e POSTGRES_DB="$PGDATABASE" -e POSTGRES_PASSWORD="$PGPASSWORD" docker.io/library/postgres:16-alpine)
 trap '"$engine" stop "$box" >/dev/null' EXIT
-export PGPORT=$("$engine" port "$box" 5432/tcp | cut -d: -f2)
 export PGHOST=127.0.0.1 PGUSER=postgres
 export PYTHONPATH=$PWD
 ready() {
   for i in $(seq 60); do
-    "$engine" exec "$box" pg_isready -h 127.0.0.1 -U postgres >/dev/null && return 0
+    # Docker can reassign an ephemeral host port on restart.
+    PGPORT=$("$engine" port "$box" 5432/tcp | cut -d: -f2)
+    export PGPORT
+    if [ -n "$PGPORT" ] && python - <<'PYTHON'
+import psycopg
+try:
+    with psycopg.connect(connect_timeout=2) as conn:
+        conn.execute("SELECT 1")
+except psycopg.OperationalError:
+    raise SystemExit(1)
+PYTHON
+    then return 0; fi
     sleep 1
   done
   exit 1
