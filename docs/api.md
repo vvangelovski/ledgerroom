@@ -31,3 +31,16 @@ For upgrade safety stop writers and workers before migrations, take a tested bac
 Use `python manage.py check --database default`. Errors E001–E004 identify invalid mode, retry settings, callbacks or outage exceptions respectively. E005 flags MySQL identifier collation drift. Checks do not authenticate to external services. The [operations guide](operations.md) describes ledger_mode and incident response.
 
 Hosted CI targets Python 3.10–3.14 on Django 5.2, Python 3.12 on Django 6.0 and Python 3.14 on the latest compatible Django 6.x. Server and RustFS drills run on Python 3.12 with Django 5.2. Check the [workflow results](https://github.com/vvangelovski/ledgerroom/actions/workflows/tests.yml) for the exact commit.
+
+### PostgreSQL append races
+
+DjangoStore.append recognises unique violations on the event identity and
+stream revision constraints. A visible identical retry returns the original
+event. Under a fixed snapshot an invisible winner can cause Conflict even
+for identical input. Retry from a new transaction and re-read the stream.
+Other integrity errors propagate. A serialization failure or deadlock inside
+append raises ledgerroom.django.store.RetryTransaction (an OperationalError).
+Roll back and retry the entire business transaction with bounded backoff.
+The caller owns the outer commit, which may still raise a driver-backed
+OperationalError (40001 or 40P01) after append returns. Never retry arbitrary
+database errors or repeat external side effects inside a retry loop.

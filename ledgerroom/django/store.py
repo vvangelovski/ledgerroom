@@ -1,8 +1,35 @@
 from dataclasses import asdict
 from .delivery import deliver, check_mode
-from django.db import transaction, IntegrityError
+from django.db import transaction, IntegrityError, connections, OperationalError
 from ledgerroom import Capabilities, Conflict, _retry
 from .models import Record, Pending, SendPending
+
+
+class RetryTransaction(OperationalError):
+    """Restart the entire caller transaction after PostgreSQL aborts it."""
+
+
+def _event_constraint(db, error):
+    cause = error.__cause__
+    diag = getattr(cause, "diag", None)
+    if (
+        getattr(diag, "sqlstate", None) != "23505"
+        or diag.table_name != Record._meta.db_table
+    ):
+        return False
+    with db.cursor() as cursor:
+        cursor.execute(
+            """SELECT array_agg(a.attname ORDER BY k.n)
+            FROM pg_constraint c
+            JOIN pg_class t ON t.oid=c.conrelid
+            JOIN pg_namespace s ON s.oid=t.relnamespace
+            CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY k(attnum,n)
+            JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.attnum
+            WHERE c.conrelid=%s::regclass AND c.contype='u'
+            AND c.conname=%s AND s.nspname=%s""",
+            [Record._meta.db_table, diag.constraint_name, diag.schema_name],
+        )
+        return tuple(cursor.fetchone()[0] or ()) in Record._meta.unique_together
 
 
 class DjangoStore:
@@ -22,6 +49,17 @@ class DjangoStore:
         )
 
     def append(self, event):
+        db = connections[self.using]
+        try:
+            return self._append(event, db)
+        except OperationalError as exc:
+            if db.vendor == "postgresql" and getattr(
+                getattr(exc.__cause__, "diag", None), "sqlstate", None
+            ) in ("40001", "40P01"):
+                raise RetryTransaction(event.stream) from exc
+            raise
+
+    def _append(self, event, db):
         ids = self.records.filter(tenant=event.tenant, event_id=event.event_id)
         history = self.records.filter(tenant=event.tenant, stream=event.stream)
         if (
@@ -38,10 +76,13 @@ class DjangoStore:
                 self.pending.create(record=row, archive_only=dual)
                 if dual:
                     SendPending.objects.using(self.using).create(record=row)
-        except IntegrityError:
+        except IntegrityError as exc:
+            postgres = db.vendor == "postgresql"
+            if postgres and not _event_constraint(db, exc):
+                raise
             if old := ids.first():
                 return _retry(old.event(), event)
-            if history.filter(revision=event.revision).exists():
+            if postgres or history.filter(revision=event.revision).exists():
                 raise Conflict(event.stream) from None
             raise
         return event
