@@ -43,7 +43,7 @@ jobs:
         with:
           persist-credentials: false
           repository: vvangelovski/django-roomkit
-          ref: 219a6588b1455762732489cac483fb8066a096af
+          ref: c40f856952636d49b8a3fbe2bac23f5f6ee7d42b
           path: rooms
       - uses: actions/setup-python@v6
         with:
@@ -56,6 +56,7 @@ jobs:
           uv pip install --python "$(command -v python)" -r base.txt
           cd ledgerroom
           sh ci/downstream.sh ../mailroom ../rooms
+          sh ci/maintenance.sh ../rooms
         env:
           LEDGER_TEST_CONSUMERS_PG: "1"
           PGHOST: localhost

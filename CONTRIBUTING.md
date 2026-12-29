@@ -39,3 +39,9 @@ Use the consumer revisions in .github/workflows/weekly.yml. In a fresh Python 3.
 The weekly workflow also runs the PostgreSQL worker benchmark and records throughput in the job summary. Compare several runs before investigating a slowdown. Shared runners vary. The Django development branch job is advisory. See the installed commit in its pip freeze output.
 
 Install `.[django,s3]` and `moto[s3]==5.2.7` in a disposable environment, then run `python -m ci.archive_emulator` to exercise the RustFS contract against Moto. The emulator tests client behavior. Only a real deployment can verify retention enforcement for that deployment.
+
+Run `sh ci/maintenance.sh ../django-roomkit` from this checkout to exercise
+the maintenance lab with the candidate package in a temporary environment.
+It uses the same PostgreSQL switch and runs all three dispatchers on each
+database. Providers are local doubles. Use the weekly workflow's Roomkit
+revision, which includes the separate maintenance dependency set.
