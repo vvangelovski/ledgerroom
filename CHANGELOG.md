@@ -7,7 +7,7 @@
 - Combine PostgreSQL claims with leasing and fence acknowledgements by job ID and lease.
 - Add opt-in DjangoStore.work_batch and ledger_outbox work --batch-size. Read [partial delivery](docs/batches.md) before using it.
 - Apply migration 0010 with writers stopped. It replaces queue scheduling indexes. [Upgrade notes](docs/operations.md#migration-0010).
-- The new wheel needs independent S3 verification before release.
+- The rehearsed b2 wheel passed [live AWS S3 verification](docs/aws-sandbox.md).
 
 ## 0.1.0b2.dev0 (development)
 
