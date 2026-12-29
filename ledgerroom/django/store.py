@@ -71,3 +71,18 @@ class DjangoStore:
             policy or RetryPolicy(),
             stopped,
         )
+
+    def projection_head(self, tenant, stream):
+        return (
+            self.records.filter(tenant=tenant, stream=stream)
+            .order_by("-revision")
+            .values_list("revision", flat=True)
+            .first()
+            or 0
+        )
+
+    def projection_page(self, tenant, stream, offset, size):
+        rows = self.records.filter(
+            tenant=tenant, stream=stream, revision__gt=offset
+        ).order_by("revision")[:size]
+        return tuple(row.event() for row in rows)

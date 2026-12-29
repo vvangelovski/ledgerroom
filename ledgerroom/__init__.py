@@ -106,3 +106,13 @@ class MemoryStore:
     def read(self, tenant: str, stream: str) -> tuple[Event, ...]:
         with self._lock:
             return tuple(self._streams.get((tenant, stream), ()))
+
+    def projection_head(self, tenant, stream):
+        with self._lock:
+            return len(self._streams.get((tenant, stream), ()))
+
+    def projection_page(self, tenant, stream, offset, size):
+        with self._lock:
+            return tuple(
+                self._streams.get((tenant, stream), ())[offset : offset + size]
+            )

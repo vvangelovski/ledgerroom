@@ -11,6 +11,7 @@ Keep personal data and secrets out of archives. The store checks revisions and e
 | I want to… | Start here |
 | --- | --- |
 | Try an event stream without dependencies | [In-memory example](#try-a-stream) |
+| Rebuild state or resume a stream | [Projections and snapshots](docs/projections.md) |
 | Verify a Django commit, rollback and delivery | [Runnable SQLite walkthrough](docs/first-delivery.md) |
 | Handle retries or a destination outage | [Workers](docs/workers.md) and [operations](docs/operations.md) |
 | Retain and restore history | [Archive setup](docs/archive.md) and [recovery](docs/recovery.md) |

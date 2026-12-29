@@ -3,7 +3,7 @@ set -eu
 python ci/docs.py
 ruff check ledgerroom tests examples
 ruff format --check ledgerroom tests examples
-python -S -m unittest tests.test_core tests.test_schema tests.test_wire
+python -S -m unittest tests.test_core tests.test_schema tests.test_wire tests.test_projections
 python -m django test tests --settings=tests.settings
 python -m django makemigrations --check --dry-run --settings=tests.settings
 sh ci/wheel.sh

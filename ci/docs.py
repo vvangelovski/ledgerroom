@@ -1,11 +1,11 @@
-"""Exercise the two complete quick starts in isolated interpreters."""
+"""Exercise the complete quick starts in isolated interpreters."""
 
 from pathlib import Path
 import subprocess
 import sys
 import re
 
-for filename in ("README.md", "docs/first-delivery.md"):
+for filename in ("README.md", "docs/first-delivery.md", "docs/projections.md"):
     source = Path(filename).read_text()
     block = source.split("```python\n", 1)[1].split("```")[0]
     subprocess.run([sys.executable, "-c", block], check=True)

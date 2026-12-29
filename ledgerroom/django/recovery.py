@@ -12,7 +12,7 @@ from django.db import transaction
 from ledgerroom import Event
 from ledgerroom.wire import decode, MAX_EVENT
 from ledgerroom.s3 import Receipt, Unverified, envelope, key_for
-from .models import Record, ArchiveReceipt, Pending
+from .models import Record, ArchiveReceipt, Pending, ProjectionState
 
 MAX_INDEX = 8 * 1024 * 1024
 
@@ -235,7 +235,8 @@ def _import(db, using):
 def restore(archive, digest, version, *, using="default", apply=False, project=None):
     def ensure_empty():
         if any(
-            m.objects.using(using).exists() for m in (Record, Pending, ArchiveReceipt)
+            m.objects.using(using).exists()
+            for m in (Record, Pending, ArchiveReceipt, ProjectionState)
         ):
             raise Unverified("Use an empty recovery database")
 

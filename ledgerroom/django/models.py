@@ -61,3 +61,10 @@ class DestinationPause(models.Model):
 class OutboxMode(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1)
     dual = models.BooleanField()
+
+
+class ProjectionState(models.Model):
+    key = models.CharField(max_length=64, primary_key=True)
+    revision = models.PositiveBigIntegerField()
+    anchor = models.CharField(max_length=64)
+    body = models.TextField()
