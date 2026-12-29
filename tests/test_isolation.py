@@ -44,20 +44,23 @@ class Isolation(TransactionTestCase):
 
     def test_unrelated_failure(self):
         store = DjangoStore()
-        with patch.object(store.pending, "create", side_effect=IntegrityError("queue")):
+        with patch(
+            "ledgerroom.django.store._insert_postgres",
+            side_effect=IntegrityError("queue"),
+        ):
             with self.assertRaisesRegex(IntegrityError, "queue"):
                 store.append(entry())
         self.assertFalse(store.records.exists())
 
     def test_transaction_abort(self):
-        def fail(**kwargs):
+        def fail(*args):
             with connection.cursor() as cursor:
                 cursor.execute(
                     "DO $$ BEGIN RAISE EXCEPTION USING ERRCODE='40001'; END $$"
                 )
 
         store = DjangoStore()
-        with patch.object(store.pending, "create", side_effect=fail):
+        with patch("ledgerroom.django.store._insert_postgres", side_effect=fail):
             with self.assertRaises(RetryTransaction):
                 store.append(entry())
         self.assertFalse(store.records.exists())
@@ -75,3 +78,60 @@ class Isolation(TransactionTestCase):
                 self.assertFalse(DjangoStore().records.exists())
             finally:
                 c.execute("DROP TABLE commit_failure")
+
+    def test_combined_write_budget(self):
+        store = DjangoStore()
+        store.append(entry())
+        with transaction.atomic(), self.assertNumQueries(3):
+            store.append(entry(2, "b"))
+        self.assertEqual(store.pending.count(), 2)
+
+    def test_queue_rejection_rolls_back_record(self):
+        with connection.cursor() as c:
+            c.execute(
+                "ALTER TABLE ledgerroom_pending ADD CONSTRAINT bench_reject CHECK (attempts > 0) NOT VALID"
+            )
+            try:
+                with self.assertRaises(IntegrityError):
+                    DjangoStore().append(entry())
+                self.assertFalse(DjangoStore().records.exists())
+            finally:
+                c.execute("ALTER TABLE ledgerroom_pending DROP CONSTRAINT bench_reject")
+
+    def test_receiver_keeps_orm_path(self):
+        from django.db.models.signals import post_save
+        from ledgerroom.django.models import Pending
+
+        seen = []
+
+        def receiver(sender, instance, **kwargs):
+            seen.append(instance.record_id)
+
+        post_save.connect(receiver, sender=Pending)
+        try:
+            DjangoStore().append(entry())
+            self.assertEqual(seen, [Pending.objects.get().record_id])
+        finally:
+            post_save.disconnect(receiver, sender=Pending)
+
+    def test_dual_queue_cannot_silently_skip_a_send(self):
+        from ledgerroom.django.models import SendPending
+
+        store = DjangoStore()
+        with self.settings(LEDGERROOM_DUAL_OUTBOX=True), connection.cursor() as c:
+            store.append(entry())
+            with transaction.atomic(), self.assertNumQueries(3):
+                store.append(entry(2, "b"))
+            c.execute("""CREATE FUNCTION pg_temp.skip_delivery() RETURNS trigger
+                LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$""")
+            c.execute("""CREATE TRIGGER skip_delivery BEFORE INSERT ON ledgerroom_sendpending
+                FOR EACH ROW EXECUTE FUNCTION pg_temp.skip_delivery()""")
+            try:
+                with self.assertRaisesRegex(IntegrityError, "Missing outbox row"):
+                    store.append(entry(3, "c"))
+                self.assertEqual(store.records.count(), 2)
+                self.assertEqual(store.pending.count(), 2)
+                self.assertEqual(SendPending.objects.count(), 2)
+            finally:
+                c.execute("DROP TRIGGER skip_delivery ON ledgerroom_sendpending")
+                c.execute("DROP FUNCTION pg_temp.skip_delivery()")

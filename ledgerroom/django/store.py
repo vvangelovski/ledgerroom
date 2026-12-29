@@ -1,6 +1,7 @@
 from dataclasses import asdict
 from .worker import notify_after_commit
-from .delivery import deliver, check_mode
+from .delivery import deliver, check_mode, configured_mode
+from django.db.models.signals import pre_save, post_save
 from django.db import transaction, IntegrityError, connections, OperationalError
 from ledgerroom import Capabilities, Conflict, _retry
 from .models import Record, Pending, SendPending
@@ -33,6 +34,69 @@ def _event_constraint(db, error):
         return tuple(cursor.fetchone()[0] or ()) in Record._meta.unique_together
 
 
+def _combined(db):
+    # Preserve ORM callbacks for projects listening to individual inserts.
+    return db.vendor == "postgresql" and not any(
+        signal.has_listeners(model)
+        for model in (Record, Pending, SendPending)
+        for signal in (pre_save, post_save)
+    )
+
+
+def _insert_postgres(db, event, dual):
+    """Require the predecessor and queue the returned record in one statement."""
+    send = (
+        """, sent AS (
+        INSERT INTO ledgerroom_sendpending (record_id, attempts)
+        SELECT id, 0 FROM added RETURNING record_id
+    )"""
+        if dual
+        else ""
+    )
+    sent_id = "(SELECT record_id FROM sent)" if dual else "(SELECT id FROM added)"
+    with db.cursor() as cursor:
+        cursor.execute(
+            f"""WITH mode AS (SELECT dual FROM ledgerroom_outboxmode WHERE id=1),
+            added AS (
+                INSERT INTO ledgerroom_record
+                    (tenant, stream, revision, event_id, kind, body, envelope_schema)
+                SELECT %s, %s, %s, %s, %s, %s, 1
+                WHERE (SELECT dual FROM mode) = %s AND (%s = 1 OR EXISTS (
+                    SELECT 1 FROM ledgerroom_record
+                    WHERE tenant = %s AND stream = %s AND revision = %s
+                ))
+                RETURNING id
+             ){send}, queued AS (
+            INSERT INTO ledgerroom_pending
+                (record_id, attempts, archive_failures, archive_only)
+            SELECT id, 0, 0, %s FROM added RETURNING record_id)
+            SELECT (SELECT dual FROM mode), (SELECT id FROM added),
+                   (SELECT record_id FROM queued), {sent_id}""",
+            [
+                event.tenant,
+                event.stream,
+                event.revision,
+                event.event_id,
+                event.kind,
+                event.body,
+                dual,
+                event.revision,
+                event.tenant,
+                event.stream,
+                event.revision - 1,
+                dual,
+            ],
+        )
+        actual, record, pending, sent = cursor.fetchone()
+    if actual is None:
+        return None
+    if actual != dual:
+        raise RuntimeError("Outbox mode differs from the database")
+    if pending != record or sent != record:
+        raise IntegrityError("Missing outbox row")
+    return record is not None
+
+
 class DjangoStore:
     capabilities = Capabilities(True, True)
 
@@ -61,30 +125,49 @@ class DjangoStore:
             raise
 
     def _append(self, event, db):
-        ids = self.records.filter(tenant=event.tenant, event_id=event.event_id)
-        history = self.records.filter(tenant=event.tenant, stream=event.stream)
-        if (
-            event.revision > 1
-            and not history.filter(revision=event.revision - 1).exists()
-        ):
-            if old := ids.first():
+        def prior():
+            return self.records.filter(
+                tenant=event.tenant, event_id=event.event_id
+            ).first()
+
+        def exists(revision):
+            return self.records.filter(
+                tenant=event.tenant, stream=event.stream, revision=revision
+            ).exists()
+
+        combined = _combined(db)
+        if not combined and event.revision > 1 and not exists(event.revision - 1):
+            if old := prior():
                 return _retry(old.event(), event)
             raise Conflict(event.stream)
         try:
             with transaction.atomic(using=self.using):
-                dual = check_mode(self.using, initialize=True)
-                row = self.records.create(**asdict(event))
-                self.pending.create(record=row, archive_only=dual)
-                if dual:
-                    SendPending.objects.using(self.using).create(record=row)
+                if combined:
+                    dual = configured_mode()
+                    inserted = _insert_postgres(db, event, dual)
+                    if inserted is None:
+                        # First append in this database. Resolve concurrent initializers
+                        # through the same unique mode row as the ORM path.
+                        check_mode(self.using, initialize=True)
+                        inserted = _insert_postgres(db, event, dual)
+                    if not inserted:
+                        if old := prior():
+                            return _retry(old.event(), event)
+                        raise Conflict(event.stream)
+                else:
+                    dual = check_mode(self.using, initialize=True)
+                    row = self.records.create(**asdict(event))
+                    self.pending.create(record=row, archive_only=dual)
+                    if dual:
+                        SendPending.objects.using(self.using).create(record=row)
                 notify_after_commit(db)
         except IntegrityError as exc:
             postgres = db.vendor == "postgresql"
             if postgres and not _event_constraint(db, exc):
                 raise
-            if old := ids.first():
+            if old := prior():
                 return _retry(old.event(), event)
-            if postgres or history.filter(revision=event.revision).exists():
+            if postgres or exists(event.revision):
                 raise Conflict(event.stream) from None
             raise
         return event

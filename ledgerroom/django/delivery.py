@@ -29,10 +29,15 @@ def outage_types():
     return types
 
 
-def check_mode(using, *, initialize=False):
+def configured_mode():
     dual = getattr(settings, "LEDGERROOM_DUAL_OUTBOX", False)
     if type(dual) is not bool:
         raise ValueError("Expected boolean outbox mode")
+    return dual
+
+
+def check_mode(using, *, initialize=False):
+    dual = configured_mode()
     modes = OutboxMode.objects.using(using)
     if initialize:
         mode, _ = modes.get_or_create(pk=1, defaults={"dual": dual})

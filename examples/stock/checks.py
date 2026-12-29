@@ -1,7 +1,6 @@
 from dataclasses import replace
-from unittest.mock import patch
 from uuid import uuid4
-from django.db import transaction
+from django.db import transaction, connection
 from django.test import TransactionTestCase
 from engineroom import ActorRef, CallContext, Status
 from .models import Stock
@@ -69,10 +68,15 @@ class StockTests(TransactionTestCase):
         self.check_state(0, 0)
 
     def test_outbox_failure(self):
-        with patch.object(
-            store.pending, "create", side_effect=RuntimeError("outbox unavailable")
-        ):
-            with self.assertRaises(RuntimeError):
+        def fail_queue(execute, sql, params, many, context):
+            if "insert into ledgerroom_pending" in sql.lower().replace('"', "").replace(
+                "`", ""
+            ):
+                raise RuntimeError("outbox unavailable")
+            return execute(sql, params, many, context)
+
+        with connection.execute_wrapper(fail_queue):
+            with self.assertRaisesRegex(RuntimeError, "outbox unavailable"):
                 self.execute()
         self.check_state(0, 0)
 

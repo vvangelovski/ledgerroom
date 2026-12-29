@@ -1,8 +1,16 @@
 # Development changes
 
+## 0.1.0b2.dev0 (development)
+
+- Combine PostgreSQL revision, mode, event and queue checks in one warm write.
+  Existing save receivers keep the ORM path. No schema changes.
+- Compare both application workloads, queued delivery after a lost
+  acknowledgement and PostgreSQL projection recovery in benchmarks/.
+- The S3 result below applies only to the archived b1 wheel.
+
 ## 0.1.0b1 (unreleased)
 
-- Add a manual S3 sandbox verification command. Live verification remains pending.
+- Add a manual S3 sandbox verification command. The archived candidate passed live verification.
 - Fix editable imports beside a checkout named ledgerroom. Reinstall editable copies to regenerate the import path.
 - Document Event fields and when to choose work or drain. No new database migration since 0.1.0.dev1 at fc227ca.
 

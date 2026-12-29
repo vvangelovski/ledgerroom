@@ -63,3 +63,17 @@ restore can insert into a guarded empty database.
 
 For a physical restore, see [PostgreSQL backups and checkpoints](recovery.md#postgresql-backups-and-checkpoints)
 before resuming workers.
+
+## PostgreSQL append cost
+
+With the mode row initialized, an append inside an application transaction
+uses a savepoint, one data-modifying statement and a savepoint release.
+The statement checks the configured outbox mode and predecessor, appends
+the event and queues each required delivery using the returned record ID.
+A mismatched mode fails closed. The first append initializes the singleton
+mode through the ORM. Conflicts and retries can need additional queries.
+Optional wakeups run after commit. Keep the normal migrations and privileges.
+
+Django pre_save or post_save receivers on internal record or queue models
+select the ORM path. SQLite and MySQL always use it. No migration or new
+setting is required. See the [benchmark protocol](../benchmarks/README.md).

@@ -1,6 +1,7 @@
 # Beta rehearsal
 
-The 0.1.0b1 wheel passed the [AWS S3 sandbox check](aws-sandbox.md).
+The current development build is 0.1.0b2.dev0. Its wheel requires fresh verification before release.
+The archived 0.1.0b1 wheel passed the [AWS S3 sandbox check](aws-sandbox.md).
 **Publication is on hold** for maintainer approval. The rehearsal produces no release, tag
 or upload. It tests a wheel built from a fresh source distribution.
 Use a full Git checkout, Python 3.12, uv 0.13.8 and Podman. The SQLite run
@@ -17,7 +18,7 @@ Ledgerroom and run the following from Ledgerroom.
 
 ```sh
 mkdir -p dist
-LEDGER_ARTIFACTS="$PWD/dist/b1-repro" LEDGER_ROOMKIT=../django-roomkit sh ci/rehearse.sh postgres
+LEDGER_ARTIFACTS="$PWD/dist/rehearsal-new" LEDGER_ROOMKIT=../django-roomkit sh ci/rehearse.sh postgres
 ```
 
 The script prints artifact hashes and removes temporary files and its
@@ -37,7 +38,7 @@ and a consistent umask. This applies to the wheel. The source tarball
 can still contain build-time metadata.
 
 Keep the successful rehearsal directory intact. Use a new directory for
-each rehearsal. Compute the digest with `shasum -a 256 dist/b1-repro/*.whl`
+each rehearsal. Compute the digest with `shasum -a 256 dist/rehearsal-new/*.whl`
 and supply it to both manual S3 runs. Release only the matching wheel.
 Changing README.md can change wheel metadata, even without Python edits.
 A different digest requires another rehearsal and live check.
