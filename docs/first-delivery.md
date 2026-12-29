@@ -3,7 +3,7 @@
 This example uses a disposable SQLite database in memory. It needs no Django project, broker or external service. Run it from a Ledgerroom checkout with Python 3.12 in a fresh virtual environment.
 
 ```sh
-python -m pip install -e '.[django]'
+python -m pip install '.[django]'
 ```
 
 Paste the following block into a file and run it with Python. Use one process for the entire example because SQLite discards this database at exit.

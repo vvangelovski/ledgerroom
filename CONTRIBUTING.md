@@ -54,3 +54,11 @@ the public contract, inspect the diff from
 with the S3 extra installed. Update ci/api.json only after reviewing
 compatibility, migration instructions and tests. The release job checks
 the wheel independently. Run `python ci/docs.py` for the executable guides.
+
+## Editable installation
+
+Run `python -m pip install -e '.[django]'` from the checkout. Reinstall
+older editable builds to refresh the path. The editable environment puts
+the checkout root on the import path, so use a dedicated virtual environment.
+Run `sh ci/editable.sh` to exercise a consumer next to a same-named checkout.
+Wheels include only the Ledgerroom package.

@@ -1,6 +1,6 @@
-# Development API
+# Beta API baseline
 
-The 0.1 development line can change. The [candidate contract](../ci/api.json)
+Version 0.1.0b1 is a prerelease. The [candidate contract](../ci/api.json)
 records import paths, callable parameter names, order, defaults and keyword
 boundaries. CI checks the installed wheel against this file. Changes require
 an explicit review and changelog entry. During beta, preserve these call
@@ -24,6 +24,23 @@ Other helpers and ORM models are internal. Append returns the original event for
 Tested locally with Python 3.12, Django 5.2, SQLite, PostgreSQL 16 and MySQL 8.4. MySQL requires utf8mb4_0900_bin. MariaDB is unsupported. The Python 3.10 package floor is separate from the Python 3.12 examples. Other combinations remain provisional.
 
 For upgrade safety stop writers and workers before migrations, take a tested backup and resume with matching code everywhere. Do not assume rolling upgrades. Management commands use JSON output for [workers](workers.md), [archive operations](archive.md), [recovery](recovery.md) and [schema checks](schemas.md). Command failures exit nonzero. Handled worker failures are counters in a successful batch result.
+
+## Event fields
+
+The constructor accepts the six fields below in order or by keyword.
+
+| Field | Python type | Meaning |
+| --- | --- | --- |
+| tenant | str | Namespace for streams and event IDs. The caller enforces access. |
+| stream | str | Ordered history within that tenant, such as a reservation ID. |
+| revision | int | Next sequence number within the stream, starting at 1 and below 2⁶³. |
+| event_id | str | Stable ID unique within the tenant. Reuse for identical retries. |
+| kind | str | Application-defined event type, such as `reserved.v1`. Use it to select a reducer. |
+| body | str | JSON text. Construction normalizes whitespace and object key order. |
+
+Read a payload with `json.loads(event.body)`. The four identifiers are
+nonempty Unicode strings of at most 128 characters without NUL. The
+[standalone tutorial](adoption.md) shows a transactional write.
 
 ## Settings and checks
 

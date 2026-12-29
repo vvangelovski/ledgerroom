@@ -1,6 +1,12 @@
 # Development changes
 
-## 0.1.0.dev1 (unreleased)
+## 0.1.0b1 (unreleased)
+
+- Add a manual S3 sandbox verification command. Live verification remains pending.
+- Fix editable imports beside a checkout named ledgerroom. Reinstall editable copies to regenerate the import path.
+- Document Event fields and when to choose work or drain. No new database migration since 0.1.0.dev1 at fc227ca.
+
+### Changes carried forward from development
 
 - Check the candidate API and rehearse wheel upgrades, backup restoration and standalone Django adoption. No runtime or migration changes in this rehearsal.
 

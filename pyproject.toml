@@ -8,7 +8,7 @@ dynamic = ["version"]
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "Vasil Vangelovski"}]
-classifiers = ["Development Status :: 2 - Pre-Alpha", "Framework :: Django", "Programming Language :: Python :: 3 :: Only"]
+classifiers = ["Development Status :: 4 - Beta", "Framework :: Django", "Programming Language :: Python :: 3 :: Only"]
 description = "Append-only event streams for Python with optional Django persistence"
 requires-python = ">=3.10"
 readme = "README.md"
@@ -16,6 +16,10 @@ readme = "README.md"
 [project.optional-dependencies]
 django = ["Django>=5.2,<7"]
 s3 = ["boto3>=1.36,<2"]
+
+# Make the package visible to normal path lookup even beside a checkout named ledgerroom.
+[tool.setuptools]
+package-dir = {"" = "."}
 
 [tool.setuptools.packages.find]
 include = ["ledgerroom*"]

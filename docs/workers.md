@@ -1,6 +1,6 @@
 # Run the outbox
 
-Stop producers and workers before applying migrations through 0008 with `python manage.py migrate`. Restart all producers and workers on the new version. Use the same mode and retry policy across each deployment. By default each event has one pending row.
+Stop producers and workers before applying migrations through 0009 with `python manage.py migrate`. Restart all producers and workers on the new version. Use the same mode and retry policy across each deployment. By default each event has one pending row.
 
 New to the outbox? [Run a delivery in memory](first-delivery.md) before connecting a real destination.
 

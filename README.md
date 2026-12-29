@@ -4,7 +4,7 @@
 
 Keep a history of business events in Python. Replay a stream to rebuild state, or use Django to save events alongside your application data and queue them for delivery.
 
-**Pre-alpha.** The [beta rehearsal](docs/release.md) checks upgrades and rollback. The [API baseline](docs/api.md) is under review. Install from this checkout with Python 3.10+.
+**0.1.0b1 · beta preview from source.** The [beta rehearsal](docs/release.md) checks upgrades and rollback. See the [Event fields and API baseline](docs/api.md#event-fields). Install from this checkout with Python 3.10+.
 
 Keep personal data and secrets out of archives. The store checks revisions and event identities. Enforced retention depends on the storage backend and its configuration.
 
@@ -23,7 +23,7 @@ Keep personal data and secrets out of archives. The store checks revisions and e
 
 ## Try a stream
 
-Run `python -m pip install -e .` and try this example.
+Run `python -m pip install .` and try this example.
 
 ```python
 import json
@@ -55,7 +55,7 @@ Revisions start at 1. Submit the next revision you expect. A stale or skipped re
 
 ## Save events with Django
 
-Install with `python -m pip install -e '.[django]'`, add `"ledgerroom.django"` to `INSTALLED_APPS` and run `python manage.py migrate`.
+Install with `python -m pip install '.[django]'`, add `"ledgerroom.django"` to `INSTALLED_APPS` and run `python manage.py migrate`.
 
 ```python
 from django.db import transaction
@@ -70,11 +70,19 @@ with transaction.atomic():
 
 The default outbox has one destination. Opt into [independent archive and sender queues](docs/workers.md#independent-archive-and-sender) when you need both.
 
-For concurrent delivery, use [leased workers, retries and dead letters](docs/workers.md). [Verify local event hashes](docs/recovery.md#verify-local-data-against-an-independent-checkpoint) against an independent checkpoint.
+Start with `store.work(send=send)` for a scheduled worker. It leases jobs,
+schedules retries and returns counters. Check the counters for failures.
+[Run a complete example](docs/first-delivery.md).
 
-For a single fail-fast worker, use `store.drain(send)` outside transactions. Keep it separate from scheduled `work()` batches. The callback receives one event and should raise on failure. Deduplicate by tenant and event ID. A crash after sending can cause redelivery.
+Use `store.drain(send)` for a single fail-fast script. It returns a count
+and propagates a callback exception. Keep it separate from scheduled workers.
 
-[Optional S3 archive](docs/archive.md) verifies event bytes and retention before saving a version-specific receipt. [Audit and recover receipts](docs/archive.md#audit-and-recover-receipts) with Django management commands. Tested with RustFS in Podman and a stubbed AWS client.
+Run either outside transactions. Raise on delivery failure and deduplicate
+by tenant and event ID at the receiver. A crash after sending can cause
+redelivery. See [worker policies](docs/workers.md) and
+[verification against independent checkpoints](docs/recovery.md#verify-local-data-against-an-independent-checkpoint).
+
+[Optional S3 archive](docs/archive.md) verifies event bytes and retention before saving a version-specific receipt. [Audit and recover receipts](docs/archive.md#audit-and-recover-receipts) with Django management commands. Tested with RustFS in Podman and simulated S3. [Live AWS verification](docs/aws-sandbox.md) is pending.
 
 [Design decisions and limits](docs/design.md) · [Roomkit](https://github.com/vvangelovski/django-roomkit)
 

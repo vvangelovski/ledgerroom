@@ -1,10 +1,10 @@
 # Archive pending events to S3
 
-Experimental. Tested with botocore Stubber and a local RustFS server. No live AWS validation yet.
+Experimental. Tested with botocore Stubber and a local RustFS server. No live AWS validation yet. Follow the [manual AWS sandbox check](aws-sandbox.md) before release.
 
 Use a dedicated versioned bucket with Object Lock and default COMPLIANCE retention covering your required deadline. Check policy before sending data. Locked versions can incur storage costs throughout retention. Keep sensitive data out of test events. The adapter creates no buckets and changes no policies.
 
-Install with `python -m pip install -e '.[django,s3]'`, enable USE_TZ and apply migrations. Configure a future ISO 8601 timestamp with an explicit offset in LEDGERROOM_MINIMUM_UNTIL. Use a stable deadline for a batch and its retries. The operator owns policy selection and renewal.
+Install with `python -m pip install '.[django,s3]'`, enable USE_TZ and apply migrations. Configure a future ISO 8601 timestamp with an explicit offset in LEDGERROOM_MINIMUM_UNTIL. Use a stable deadline for a batch and its retries. The operator owns policy selection and renewal.
 
 For the fail-fast example below run one worker outside database transactions. See [leased workers](workers.md) for concurrent delivery. In default mode choose either archive or drain. In [dual mode](workers.md#independent-archive-and-sender) they consume separate rows. Events already drained are excluded.
 

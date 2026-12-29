@@ -45,8 +45,9 @@ if [ "${1:-}" = postgres ]; then
         sleep 1
     done
 fi
-for version in 7 9; do
+for version in 7 9 beta; do
     case "$version" in
+        beta) ref=fc227ca990e944334524c06c0cd0a1a63fab4cfb ;;
         7) ref=e7b6e8d0e2b8ea0c6cd1ce483cc560b881c1a8c3 ;;
         9) ref=c4e26f4dcdcc226556884f7f35e2a9187322a7f7 ;;
     esac
@@ -61,6 +62,8 @@ for version in 7 9; do
         old="$work/old$version/bin/python"
         new="$work/candidate/bin/python"
         app="$root/ci/consumer.py"
+        if [ "$version" = beta ]; then version=9; fi
+        echo "Upgrade baseline $ref"
         "$old" -I "$app" seed sqlite3 "$version"
         cp orders backup
         "$new" -I "$app" candidate sqlite3 "$version"
@@ -86,4 +89,9 @@ if [ -n "${LEDGER_ROOMKIT:-}" ]; then
     export LEDGER_WHEEL="$(echo "$work"/dist/*.whl)"
     if [ -n "$id" ]; then export LEDGER_TEST_CONSUMERS_PG=1; fi
     sh ci/maintenance.sh "$LEDGER_ROOMKIT"
+fi
+
+if [ -n "${LEDGER_ARTIFACTS:-}" ]; then
+    mkdir "$LEDGER_ARTIFACTS"
+    cp "$work"/dist/*.whl "$work"/dist/*.tar.gz "$LEDGER_ARTIFACTS/"
 fi
