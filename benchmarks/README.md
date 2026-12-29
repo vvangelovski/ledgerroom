@@ -1,5 +1,7 @@
 # Ledgerroom 0.1.0b1 on two Django applications
 
+[Updated M32–M34 comparison](m32-34/README.md) includes the optimized PostgreSQL path, durable delivery and million-row recovery. The figures below are the original baseline.
+
 Ledgerroom's strongest measured result was handling ambiguous retries and missing
 revisions together. PostgreSQL triggers led the history adapters on write speed.
 The first performance target is reducing the extra database calls for a durable

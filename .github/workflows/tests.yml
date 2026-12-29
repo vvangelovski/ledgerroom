@@ -37,7 +37,8 @@ jobs:
           python -m venv "$RUNNER_TEMP/bench"
           source "$RUNNER_TEMP/bench/bin/activate"
           python -m pip install . -r benchmarks/requirements.txt
-          DELIVERY=4 sh benchmarks/run.sh
+          python benchmarks/report.py | diff - benchmarks/m32-34/measurements.md
+          SQL_PROFILE=1 DELIVERY=4 sh benchmarks/run.sh
           SCALE=100,1000 sh benchmarks/run.sh
   compatibility:
     runs-on: ubuntu-24.04

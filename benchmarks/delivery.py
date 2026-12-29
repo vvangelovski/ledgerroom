@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter, sleep
 from uuid import uuid4
 import json
+import os
 
 from django.db import connection, connections, transaction
 from django.db.models.signals import post_save
@@ -182,4 +183,19 @@ def measure(mode, app, trial, new, cycle, steps, model, count):
              SELECT rev,row_number() OVER (PARTITION BY stream ORDER BY received) AS pos FROM sink
             ) r WHERE pos<>rev""")
             assert c.fetchone()[0] == 0
+    if os.environ.get("SQL_PROFILE") == "1":
+        # Warm the same connection in the calling thread and measure one
+        # eligible delivery only. Exclude setup, idle polling and teardown.
+        cycle(new())
+        before = pending()
+        commands = []
+
+        def profile(execute, sql, params, many, context):
+            commands.append(sql.split()[0].upper())
+            return execute(sql, params, many, context)
+
+        with connection.execute_wrapper(profile):
+            worker(accept, 1)
+        assert pending() == before - 1
+        result["commands"] = commands
     print(json.dumps(result))
