@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from .worker import notify_after_commit
 from .delivery import deliver, check_mode
 from django.db import transaction, IntegrityError, connections, OperationalError
 from ledgerroom import Capabilities, Conflict, _retry
@@ -76,6 +77,7 @@ class DjangoStore:
                 self.pending.create(record=row, archive_only=dual)
                 if dual:
                     SendPending.objects.using(self.using).create(record=row)
+                notify_after_commit(db)
         except IntegrityError as exc:
             postgres = db.vendor == "postgresql"
             if postgres and not _event_constraint(db, exc):

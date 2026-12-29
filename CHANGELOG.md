@@ -2,6 +2,7 @@
 
 ## 0.1.0.dev1 (unreleased)
 
+- Add supervised outbox loops and optional best-effort PostgreSQL wakeups after commit.
 - Use short SKIP LOCKED PostgreSQL claims and add an isolated comparison harness.
 - Add an optional PostgreSQL event guard and runtime privilege report.
 - Distinguish PostgreSQL event races, transaction aborts and unrelated integrity errors.

@@ -30,6 +30,8 @@ class Command(BaseCommand):
         parser.add_argument("--destination", choices=["archive", "send"])
         parser.add_argument("--database", default="default")
         parser.add_argument("--record", type=int, action="append")
+        parser.add_argument("--loop", action="store_true")
+        parser.add_argument("--idle-seconds", type=int)
         parser.add_argument("--limit", type=int)
         parser.add_argument("--apply", action="store_true")
 
@@ -38,6 +40,11 @@ class Command(BaseCommand):
             raise CommandError("Only redrive accepts --record and --apply")
         if action != "work" and limit is not None:
             raise CommandError("Only work accepts --limit")
+        idle = options["idle_seconds"]
+        if options["loop"] and action != "work":
+            raise CommandError("Only work accepts --loop")
+        if idle is not None and (not options["loop"] or idle < 1):
+            raise CommandError("Use positive --idle-seconds with --loop")
         store = DjangoStore(database)
         destination = options["destination"]
         dual = getattr(settings, "LEDGERROOM_DUAL_OUTBOX", False)
@@ -98,11 +105,23 @@ class Command(BaseCommand):
                 send = import_string(send)
             policy = RetryPolicy(**getattr(settings, "LEDGERROOM_RETRY", {}))
             with _shutdown() as stopped:
-                result = store.work(
+                batch = dict(
                     stopped=stopped,
                     send=send,
                     archive=factory() if factory else None,
                     policy=policy,
                     limit=limit or 100,
                 )
+                if options["loop"]:
+                    from ledgerroom.django.worker import run_loop
+
+                    return run_loop(
+                        store,
+                        idle_seconds=idle or 30,
+                        report=lambda r: self.stdout.write(
+                            json.dumps(r, sort_keys=True)
+                        ),
+                        **batch,
+                    )
+                result = store.work(**batch)
         self.stdout.write(json.dumps(result, sort_keys=True))

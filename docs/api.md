@@ -21,6 +21,7 @@ For upgrade safety stop writers and workers before migrations, take a tested bac
 
 | Setting | Meaning |
 | --- | --- |
+| LEDGERROOM_NOTIFY | Boolean, default false. E007 checks type. Enables PostgreSQL wakeups for ledger_outbox work --loop [--idle-seconds N]. |
 | LEDGERROOM_REQUIRE_GUARD | Boolean, default false. E006 checks PostgreSQL triggers on explicit database checks. |
 | LEDGERROOM_DUAL_OUTBOX | Boolean, default false. The database stores the selected mode. |
 | LEDGERROOM_SEND | Sender callable or dotted path accepting one Event. |

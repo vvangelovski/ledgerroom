@@ -132,3 +132,20 @@ of streams blocked by dead letters or delayed retries. Omit both variables
 for the slower 20,000-event matrix. In the 500-event run four-worker skip
 locked throughput changed from 472 to 420/s (healthy) and 443 to 448/s
 (mixed) with the extra index. Keep the existing index pending stronger evidence.
+
+## Long-running workers
+
+Run `python manage.py ledger_outbox work --loop --idle-seconds 30`
+with the usual destination and limit options. Without --loop one batch runs.
+The loop reports batches with activity as JSON, honours scheduled retries
+and pauses and checks for SIGTERM every half second during idle waits.
+Use a supervisor to restart workers after database or process failure.
+
+Polling is the default. Set LEDGERROOM_NOTIFY=True on PostgreSQL producers
+and workers with psycopg 3.2.4+ and session routing. Budget one extra
+dedicated listener connection per worker. Use polling behind transaction
+poolers. Workers subscribe before checking the queue and reconnect after
+listener failure. Post-commit notifications use an empty ledgerroom_outbox
+payload and add a round trip to successful writes. Failure or loss of a hint
+leaves the durable queue intact. The idle timeout bounds normal polling
+delay. Other backends always poll.
