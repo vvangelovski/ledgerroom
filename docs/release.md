@@ -1,6 +1,6 @@
 # Beta rehearsal
 
-The current candidate is 0.1.0b3 and requires its own live S3 verification. Python 3.12 or newer is required. The rehearsed 0.1.0b2 wheel passed the [AWS S3 sandbox check](aws-sandbox.md).
+The current candidate is 0.1.0b3. Python 3.12 or newer is required. The rehearsed 0.1.0b3 wheel passed the [AWS S3 sandbox check](aws-sandbox.md).
 **Publication is on hold** for maintainer approval. The rehearsal produces no release, tag
 or upload. It tests a wheel built from a fresh source distribution.
 Use a full Git checkout, Python 3.12, uv 0.13.8 and Podman. The SQLite run

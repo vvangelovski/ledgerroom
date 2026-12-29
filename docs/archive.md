@@ -1,6 +1,6 @@
 # Archive pending events to S3
 
-Experimental. Tested with botocore Stubber and a local RustFS server. The 0.1.0b1 and 0.1.0b2 candidates also passed a live S3 write, retry and pinned read in eu-north-1. Follow the [manual AWS sandbox check](aws-sandbox.md) before release.
+Experimental. Tested with botocore Stubber and a local RustFS server. The 0.1.0b1, 0.1.0b2 and 0.1.0b3 candidates also passed a live S3 write, retry and pinned read in eu-north-1. Follow the [manual AWS sandbox check](aws-sandbox.md) before release.
 
 Use a dedicated versioned bucket with Object Lock and default COMPLIANCE retention covering your required deadline. Check policy before sending data. Locked versions can incur storage costs throughout retention. Keep sensitive data out of test events. The adapter creates no buckets and changes no policies.
 

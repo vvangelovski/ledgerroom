@@ -1,6 +1,18 @@
 # AWS S3 release check
 
-The 0.1.0b3 candidate needs its own approved live check.
+## Verified 0.1.0b3 wheel
+
+On 2026-12-29, [8b5da3d](https://github.com/vvangelovski/ledgerroom/commit/8b5da3d)
+passed [read-only preflight](https://github.com/vvangelovski/ledgerroom/actions/runs/52566073883)
+and [live verification](https://github.com/vvangelovski/ledgerroom/actions/runs/52566238902)
+in eu-north-1. Both builds matched the locally rehearsed
+`ledgerroom-0.1.0b3-py3-none-any.whl` SHA-256
+`0bcf3f8310814867596c8a80bd15d9a11d782c64ed88c01a7cd63f6d9da2263e`.
+
+The synthetic event write, conditional retry and pinned-version read returned
+identical receipts. S3 reported COMPLIANCE retention until 2026-12-30
+16:41:22.240 UTC. Deletion and lifecycle cleanup were outside this test.
+A different wheel digest requires a new check.
 
 ## Verified 0.1.0b2 wheel
 

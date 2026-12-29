@@ -12,7 +12,7 @@
 | M42 | Short keys reduced record and index allocation by 29.7% on the million-row fixture. | No automatic savings on unchanged business keys. Application storage per action was unchanged from b2 |
 | M43 | Paged replay improved 1.80×. Traced peak allocation dropped 44%. Full projection time fell from 1,029 to 603 ms. | Below the 2× replay goal. Resume time changed little |
 | M44 | Hot-stream races, restart, payload tests and sampled backlogs passed. An optional single-mode index reduced the million-job median from 26.8 to 2.8 ms per 16 jobs. | The exercise sampled queue heads. Sustained saturation and a complete million-job drain remain untested |
-| M45 | Both application comparisons include matching b2 batch runs. Every timeline copy restored successfully. | The candidate still requires separate live S3 approval |
+| M45 | Both application comparisons include matching b2 batch runs. Every timeline copy restored successfully. | [Live S3 verification](../../docs/aws-sandbox.md) passed for the recorded b3 wheel. Publication remains pending |
 
 The four-worker batch medians exceeded the fastest custom control by 36%
 in Maintenance and 29% in Procurement. Maintenance had especially wide

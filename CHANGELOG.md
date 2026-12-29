@@ -5,7 +5,7 @@
 - Add bounded atomic imports to DjangoStore and MemoryStore. See [the import drill](docs/imports.md).
 - Add DjangoStore.append_in_transaction for commands that abort on error.
 - Combine PostgreSQL worker configuration checks and avoid ORM model construction during paged replay.
-- Keep schema 1 and migration 0010. The b2 S3 receipt covers its own wheel only.
+- Keep schema 1 and migration 0010. The rehearsed b3 wheel passed [AWS S3 verification](docs/aws-sandbox.md).
 
 ## 0.1.0b2 (unpublished candidate)
 
