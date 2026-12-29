@@ -73,10 +73,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: python -m pip install '.[django]' 'Django~=5.2.0' 'psycopg[binary]' -r examples/stock/requirements.txt -r examples/history/requirements.txt
+      - run: python -m pip install '.[django]' 'Django~=5.2.0' 'psycopg[binary]' 'PyMySQL[rsa]' -r examples/stock/requirements.txt -r examples/history/requirements.txt
       - run: |
           sh examples/history/podman.sh postgresql benchmark | tee benchmark.txt
-          grep 'deliveries/s' benchmark.txt >> "$GITHUB_STEP_SUMMARY"
+          sh examples/history/podman.sh mysql benchmark | tee -a benchmark.txt
+          grep -E 'deliveries/s|projection:' benchmark.txt >> "$GITHUB_STEP_SUMMARY"
         shell: bash
         env:
           LEDGER_CONTAINER_ENGINE: docker

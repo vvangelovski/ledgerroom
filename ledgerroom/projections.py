@@ -65,6 +65,16 @@ class Projection:
     initial: Callable
     reduce: Callable
 
+    def key(self, tenant, stream):
+        if type(self.version) is not int or self.version < 1:
+            raise ValueError("Expected positive projection version")
+        for part in (tenant, stream, self.name):
+            if not isinstance(part, str) or not part or "\0" in part or len(part) > 128:
+                raise ValueError("Invalid projection identity")
+        return hashlib.sha256(
+            encode([tenant, stream, self.name, self.version]).encode()
+        ).hexdigest()
+
     def run(
         self,
         store: Store,
@@ -83,12 +93,7 @@ class Projection:
             or self.version < 1
         ):
             raise ValueError("Expected positive batch and projection version")
-        for part in (tenant, stream, self.name):
-            if not isinstance(part, str) or not part or "\0" in part or len(part) > 128:
-                raise ValueError("Invalid projection identity")
-        key = hashlib.sha256(
-            encode([tenant, stream, self.name, self.version]).encode()
-        ).hexdigest()
+        key = self.key(tenant, stream)
         old = snapshots.load(key) if snapshots is not None else None
         cursor = None if rebuild else old
         revision = cursor.revision if cursor else 0

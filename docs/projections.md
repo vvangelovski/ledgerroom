@@ -36,3 +36,29 @@ Use `rebuild=True` to replay from zero and replace the previous snapshot only af
 The resume check compares the boundary event to its saved digest. It does not authenticate the snapshot or verify earlier history. Protect the snapshot database like other application tables. For source integrity use [independent checkpoints](recovery.md). Restore into an empty database and rebuild projections from restored events. Snapshots are disposable and absent from archives.
 
 Run `python -m examples.projection_benchmark` to compare full replay of 10,000 in-memory events with a cached replay of the final 100. Both must return equal snapshots. The timing excludes seeding and creating the first snapshot.
+
+## Operator commands
+
+Register trusted projection objects or dotted paths in Django settings, for example `LEDGERROOM_PROJECTIONS = {"stock": "warehouse.projections.balance"}`. Use the same version and reducer on every worker. Stop writers during recovery. After restoring and verifying the event archive, run these commands for each configured tenant and stream.
+
+```sh
+python manage.py ledger_projection inspect stock --tenant shop --stream part
+python manage.py ledger_projection rebuild stock --tenant shop --stream part
+python manage.py ledger_projection rebuild stock --tenant shop --stream part --apply
+python manage.py ledger_projection verify stock --tenant shop --stream part
+```
+
+The first two commands report position without writing or replaying. Only rebuild with --apply replaces the cache. It replays from revision one and verifies the result against another replay. Use --database for the ledger and cache alias, and --batch to bound each read. A successful command prints JSON with the name, version, head, cached revision and status. It never prints snapshot contents.
+
+| Status | Interpretation |
+| --- | --- |
+| missing | No saved state for this version. Rebuild a populated stream. |
+| at_head | Positions match. Contents have not been checked. |
+| behind | The source has advanced. Verify checks the saved prefix before reporting lag. |
+| ahead | The source is shorter than the snapshot. Check the database and trusted archive before rebuilding. |
+| inconsistent | Replaying the saved prefix produced different state or a different boundary event. Inspect source history and reducer versions. |
+| verified | Full replay matched the snapshot at the observed head. |
+
+Verification exits unsuccessfully unless the result is verified. An empty stream has no persisted snapshot until explicitly rebuilt. Concurrent changes during comparison can invalidate the check. Retry after writes settle. Projection verification does not authenticate event history.
+
+The [cross-database drill](recovery.md#postgresql-to-mysql-recovery-drill) now rebuilds all eight projections from restored events and compares every balance to PostgreSQL. Run `sh examples/history/podman.sh postgresql benchmark` and the same with `mysql` for a 500-event full replay and a 10-event persisted tail. Timings include the incremental snapshot write.

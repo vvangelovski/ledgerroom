@@ -53,6 +53,29 @@ def phase(stage, source):
         client, bucket, minimum_until=datetime.now(timezone.utc) + timedelta(days=1)
     )
 
+    def balances():
+        from ledgerroom.projections import Projection
+        from ledgerroom.django.projections import DjangoSnapshots, inspect_projection
+
+        projection = Projection(
+            "stock",
+            1,
+            int,
+            lambda total, event: total + json.loads(event.body)["units"],
+        )
+        result = {}
+        for tenant, stream in Record.objects.values_list("tenant", "stream").distinct():
+            current = projection.run(
+                DjangoStore(), tenant, stream, snapshots=DjangoSnapshots(), rebuild=True
+            )
+            if (
+                inspect_projection(projection, tenant, stream, verify=True)["status"]
+                != "verified"
+            ):
+                raise RuntimeError("Projection verification failed")
+            result[f"{tenant}/{stream}"] = current.state
+        return result
+
     def snapshot():
         fields = (
             "tenant",
@@ -103,7 +126,7 @@ def phase(stage, source):
             if store.archive(archive) != 20:
                 raise RuntimeError("Archive incomplete")
             anchor = checkpoint(archive, base=anchor)
-        return {"rows": snapshot(), "anchor": anchor}
+        return {"rows": snapshot(), "anchor": anchor, "balances": balances()}
 
     empty()
     anchor = source["anchor"]
@@ -145,9 +168,12 @@ def phase(stage, source):
         raise RuntimeError("Recovery queued side effects")
     if verify_local(*args) != {"verified": 40, "uncheckpointed": 0}:
         raise RuntimeError("Verification failed")
+    projected = balances()
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return {
         "events": count,
+        "balances": projected,
+        "verified_projections": len(projected),
         "streams": Record.objects.values("tenant", "stream").distinct().count(),
         "rows": snapshot(),
         "receipts": count,
@@ -191,7 +217,9 @@ def main():
                 source = data
             else:
                 if stage == "restore" and (
-                    data.pop("rows") != source["rows"] or data["streams"] != 8
+                    data.pop("rows") != source["rows"]
+                    or data.pop("balances") != source["balances"]
+                    or data["streams"] != 8
                 ):
                     raise RuntimeError("Cross-database history or receipts differ")
                 print(json.dumps(data))

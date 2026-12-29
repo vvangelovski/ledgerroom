@@ -106,7 +106,7 @@ The script starts disposable PostgreSQL 16, RustFS and MySQL 8.4 containers on l
 
 1. Redirect one event read to an absent object key. The real service must return 404 and the target must stay empty. Locked objects are left intact.
 2. Kill the process after importing events and receipts inside the recovery transaction. The next process checks that MySQL rolled it back.
-3. Restore from the trusted anchor, verify the history, compare all event and receipt fields by logical identity and check that no sender or archive jobs appeared.
+3. Restore from the trusted anchor, verify the history, compare all event and receipt fields by logical identity, rebuild and verify all eight stock projections and check that no sender or archive jobs appeared.
 
 The final JSON reports the time spent inside the successful restore call and peak resident memory of the recovery process through verification. It excludes database server memory. This small correctness check does not predict production downtime. Rehearse with representative volumes and account separately for provisioning, verification and rebuilding application state.
 

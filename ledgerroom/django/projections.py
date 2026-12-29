@@ -27,3 +27,44 @@ class DjangoSnapshots:
                     self.rows.filter(pk=key).update(**values)
                     return
             raise StaleSnapshot("Concurrent projection update")
+
+
+def inspect_projection(
+    projection, tenant, stream, *, using="default", verify=False, batch=500
+):
+    """Inspect position or compare the entire saved prefix, without updating it."""
+    from .store import DjangoStore
+
+    store = DjangoStore(using)
+    snapshots = DjangoSnapshots(using)
+    key = projection.key(tenant, stream)
+    saved = snapshots.load(key)
+    head = store.projection_head(tenant, stream)
+    status = "missing"
+    if saved is not None:
+        if saved.revision > head:
+            status = "ahead"
+        else:
+            status = "behind" if saved.revision < head else "at_head"
+            if verify:
+
+                class Prefix:
+                    projection_page = store.projection_page
+
+                    def projection_head(self, tenant, stream):
+                        return saved.revision
+
+                replay = projection.run(Prefix(), tenant, stream, batch=batch)
+                if saved != replay:
+                    status = "inconsistent"
+                elif status == "at_head":
+                    status = "verified"
+    if saved != snapshots.load(key) or head != store.projection_head(tenant, stream):
+        raise StaleSnapshot("Source or snapshot changed during inspection")
+    return dict(
+        name=projection.name,
+        version=projection.version,
+        head=head,
+        revision=saved.revision if saved else None,
+        status=status,
+    )
