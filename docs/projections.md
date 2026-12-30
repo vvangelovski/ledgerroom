@@ -62,3 +62,24 @@ The first two commands report position without writing or replaying. Only rebuil
 Verification exits unsuccessfully unless the result is verified. An empty stream has no persisted snapshot until explicitly rebuilt. Concurrent changes during comparison can invalidate the check. Retry after writes settle. Projection verification does not authenticate event history.
 
 The [cross-database drill](recovery.md#postgresql-to-mysql-recovery-drill) now rebuilds all eight projections from restored events and compares every balance to PostgreSQL. Run `sh examples/history/podman.sh postgresql benchmark` and the same with `mysql` for a 500-event full replay and a 10-event persisted tail. Timings include the incremental snapshot write.
+
+## Reducer compatibility on resume
+
+Treat state as a JSON value at every revision. A checkpoint sorts object
+keys and loading it allocates separate lists for each occurrence. A reducer
+that chooses the first dictionary value can pick a different winner after
+resume. A reducer that shares one list between two keys can update both
+on full replay but only one after resume.
+
+Represent business order explicitly with an array of IDs. Use separate
+containers for independent state. If two fields must refer to the same
+entry, store the entry once and refer to it by ID. Test each prefix by
+saving it, appending the next event and comparing resumed state with a
+fresh fold. Also run with different page sizes. Page boundaries alone do
+not reload state.
+
+For affected applications, correct the reducer, bump its version, and
+rebuild from verified events with a new cache key. Compare the result
+against independent business expectations before switching readers.
+There is no SQL migration. Existing snapshots cannot recover lost object
+order or shared Python references.
