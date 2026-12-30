@@ -52,3 +52,18 @@ The scan checks decodability only. Checkpoint verification protects the original
 ## Exercise recovery
 
 Follow the [database-loss drill](recovery.md). Each workspace writes one v1 and one v2 receipt. A new process restores all four original events and reconstructs balances using the current reader. It verifies original version counts, hashes and receipts. A projection that raises during restore rolls back the import. A raw restore without a projection preserves even unknown event kinds.
+
+## Upgrading historical checks
+
+The final validated payload and the expected payload in each history
+fixture must round-trip through JSON. An integer object key can otherwise
+match a string key in a fixture even though a string lookup fails at
+runtime. A tuple can likewise match a list. These conversions now raise
+SchemaError. Invalid mixed keys in a fixture also raise SchemaError.
+
+Before deploying, run check_history with every supported source kind.
+Use string keys and lists throughout upgraded objects and fixtures. Resolve
+colliding keys explicitly in the application. Keep original event bytes,
+IDs and schema 1 unchanged. No database migration is needed. If correcting
+a conversion changes business meaning, version the affected projection
+and rebuild it from verified source events.
