@@ -107,6 +107,8 @@ class DjangoStore:
         self.pending = Pending.objects.using(using)
 
     def read(self, tenant, stream):
+        if not isinstance(tenant, str) or not isinstance(stream, str):
+            return ()
         return tuple(
             r.event()
             for r in self.records.filter(tenant=tenant, stream=stream).order_by(
@@ -268,6 +270,8 @@ class DjangoStore:
         )
 
     def projection_head(self, tenant, stream):
+        if not isinstance(tenant, str) or not isinstance(stream, str):
+            return 0
         return (
             self.records.filter(tenant=tenant, stream=stream)
             .order_by("-revision")
@@ -277,6 +281,8 @@ class DjangoStore:
         )
 
     def projection_page(self, tenant, stream, offset, size):
+        if not isinstance(tenant, str) or not isinstance(stream, str):
+            return ()
         rows = self.records.filter(
             tenant=tenant, stream=stream, revision__gt=offset
         ).order_by("revision")[:size]

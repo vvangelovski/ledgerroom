@@ -62,3 +62,13 @@ an exceeded per-queue threshold or unreadable history fail the check.
 Counts can change between queries. A missing stream reads as empty.
 The optional scan checks envelope readability and revision continuity.
 Use independent checkpoints for integrity verification.
+
+## Identifier types on upgrade
+
+Pass tenant and stream as strings. DjangoStore now treats non-string
+identifiers on read, projection_head and projection_page as absent before
+querying the database. Previously an integer such as 1 could select the
+text tenant "1". Review callers using numeric IDs and map them to the
+authorized text identity explicitly. Keep "01" distinct from "1".
+The guard does not authorize requests. No stored records or database
+schema change.
