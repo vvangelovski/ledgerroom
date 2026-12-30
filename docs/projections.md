@@ -83,3 +83,75 @@ rebuild from verified events with a new cache key. Compare the result
 against independent business expectations before switching readers.
 There is no SQL migration. Existing snapshots cannot recover lost object
 order or shared Python references.
+
+## Opt in to strict checkpoint validation
+
+Use `StrictProjection` for a new projection version when you want to detect
+state that can change meaning after a JSON checkpoint. Existing `Projection`
+objects keep their current behavior. Both constructors take the same
+arguments and use the same snapshot format.
+
+Strict validation checks the initial or resumed value and every reducer
+result, even between page boundaries. It requires plain JSON scalars,
+finite numbers, lists and dictionaries with string keys already inserted
+in ascending Python string order at every depth. It rejects cycles and
+shared list or dict references. Two equal but independent lists are fine.
+The rule is conservative. Even a reducer that never iterates a dictionary
+must produce sorted keys. Validation checks a JSON round trip and does
+not reorder the reducer's live state. It traverses and serializes state
+per event, so account for extra memory and CPU with large projections.
+
+For example, store business order in a list. Here version 1 only counted
+votes and version 2 keeps the order needed to identify the first voter.
+
+```python
+from ledgerroom import Event, MemoryStore
+from ledgerroom.projections import MemorySnapshots, Projection, StrictProjection
+
+store, cache = MemoryStore(), MemorySnapshots()
+for n, voter in enumerate(["z", "a"], 1):
+    store.append(Event("east", "poll", n, voter, "vote", "{}"))
+
+old = Projection("votes", 1, int, lambda count, event: count + 1)
+saved = old.run(store, "east", "poll", snapshots=cache)
+
+def record(state, event):
+    return {"count": state["count"] + 1,
+            "order": [*state["order"], event.event_id]}
+
+new = StrictProjection("votes", 2, lambda: {"count": 0, "order": []}, record)
+candidate = new.run(store, "east", "poll", snapshots=cache, rebuild=True)
+assert candidate.state == {"count": 2, "order": ["z", "a"]}
+assert candidate == new.run(store, "east", "poll", batch=1)
+assert cache.load(old.key("east", "poll")) == saved
+```
+
+**Always allocate a fresh version when switching to strict validation.**
+The cache key does not include the Python class. A sorted snapshot cannot
+reveal earlier insertion order or lost references. Rebuild from verified
+events in a separate version, check independent business expectations,
+then switch readers and workers together. Keep the prior definition and
+cache available for rollback. To roll back, resume the old version on
+the same verified source. Never copy a new cache body into an old key.
+No event rewrite or database migration is required.
+
+For Django, register the new object separately in LEDGERROOM_PROJECTIONS
+and use the rebuild and verify commands above with its registration name.
+Use a fresh generation for a staged rebuild. A failed explicit rebuild
+leaves the live checkpoint intact. An incremental run can retain earlier
+completed pages. Fix the reducer before retrying.
+
+Direct calls raise ValueError on a strict state violation. For example,
+`Projection revision 1 at $.value[1]: shared or cyclic container also at
+$.value[0][0]; use separate containers or IDs` points to the second
+dictionary value and the first element under the first value. Positions
+are zero-based. Diagnostics omit keys and payload values. The Django
+command reports a generic replay error. Use a trusted direct replay
+without snapshots to isolate a bad reducer output.
+
+These checks cannot establish reducer purity, deterministic external
+inputs or source integrity. Test every relevant resume boundary and
+business invariant independently. To reproduce the two-event examples
+from a checkout, run `python -S -m unittest tests.test_strict_projections`
+and, with Django installed, `python -m ci.projection_contract`. The latter
+uses two serial interpreters and a private temporary SQLite database.
