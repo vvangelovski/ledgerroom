@@ -5,19 +5,19 @@ history of one job. Its **revision** is the position inside that stream.
 Its **event ID** identifies one fact across the entire tenant. Two jobs
 can both have revision 1. They must use distinct event IDs within one tenant.
 
-## Install a local checkout
+## Install Ledgerroom
 
-Use Python 3.12 or later. From the repository root on macOS or Linux run
+Use Python 3.12 or later. On macOS or Linux run
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install .
+python -m pip install ledgerroom==0.1.0b4
 ```
 
 On Windows use `py -3.12 -m venv .venv` and
 `.venv\Scripts\Activate.ps1` in PowerShell, then the same pip command.
-The beta instructions use a source checkout. No PyPI release is required.
+For a local checkout, run `python -m pip install .` from the repository root instead.
 
 ## Try the failure cases
 

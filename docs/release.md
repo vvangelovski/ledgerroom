@@ -1,8 +1,23 @@
-# Beta rehearsal
+# Beta release and rehearsal
 
-The current candidate is 0.1.0b4. Python 3.12 or newer is required. The rehearsed 0.1.0b4 wheel passed the [AWS S3 sandbox check](aws-sandbox.md).
-**Publication is on hold** for maintainer approval. The rehearsal produces no release, tag
-or upload. It tests a wheel built from a fresh source distribution.
+[Ledgerroom 0.1.0b4](https://pypi.org/project/ledgerroom/0.1.0b4/) was
+[published](https://github.com/vvangelovski/ledgerroom/actions/runs/52657085171)
+from commit `85d1756` on December 30, 2026. The public wheel matches the
+[AWS S3 verification digest](aws-sandbox.md). Its embedded README predates
+publication. Use Python 3.12 or newer.
+
+## Publish a future beta
+
+After CI, rehearsal and live S3 verification pass for the intended wheel,
+run **Publish verified wheel** on main with the exact version and verified
+SHA-256. The manual workflow uses PyPI Trusted Publishing through the
+`pypi` environment. It uploads only the matching wheel. Download it from
+PyPI with pip using `--no-cache-dir --no-deps` and compare it with the
+rehearsed wheel using `cmp`. Finalize the package README before rehearsal.
+
+## Rehearse locally
+
+The rehearsal produces no release, tag or upload.
 Use a full Git checkout, Python 3.12, uv 0.13.8 and Podman. The SQLite run
 does not need Podman.
 

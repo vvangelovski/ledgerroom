@@ -1,6 +1,6 @@
 # Development changes
 
-## 0.1.0b4 (unpublished candidate)
+## [0.1.0b4](https://pypi.org/project/ledgerroom/0.1.0b4/) (2026-12-30)
 
 - Verified the rehearsed b4 wheel against [AWS S3](docs/aws-sandbox.md). See the [eleven-round comparison](benchmarks/m46-50/README.md) for performance and retry trade-offs.
 - Opt in to [prefetch](docs/prefetch.md) for individual sender callbacks. The default remains one claim per callback.

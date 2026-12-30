@@ -5,7 +5,7 @@
 Record business events alongside Django writes, replay them in order and
 deliver them after commit. The Python core also runs without Django.
 
-**0.1.0b4 · unpublished candidate** · Python 3.12+ · [Documentation](docs/README.md) · [Upgrade guide](docs/release.md)
+[**0.1.0b4 · public beta**](https://pypi.org/project/ledgerroom/0.1.0b4/) · Python 3.12+ · [Documentation](docs/README.md) · [Upgrade guide](docs/release.md)
 
 Choose Ledgerroom when you can name the business action and need to
 recover it later. For example, record who requested a repair and which
@@ -14,7 +14,7 @@ consider [trigger-based history](https://django-pghistory.readthedocs.io/).
 
 ## Try a stream
 
-From a checkout, run `python -m pip install .` in a fresh virtual environment.
+Run `python -m pip install ledgerroom==0.1.0b4` in a fresh virtual environment.
 This example receives ten items, retries the same delivery and sells three.
 
 ```python
@@ -76,7 +76,7 @@ determines whether an administrator can remove an archived version.
 
 ## Save events with Django
 
-Install with `python -m pip install '.[django]'`, add `"ledgerroom.django"` to `INSTALLED_APPS` and run `python manage.py migrate`.
+Install with `python -m pip install 'ledgerroom[django]==0.1.0b4'`, add `"ledgerroom.django"` to `INSTALLED_APPS` and run `python manage.py migrate`.
 
 ```python
 from django.db import transaction
