@@ -1,0 +1,67 @@
+name: Publish verified wheel
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact rehearsed version
+        required: true
+        type: string
+      wheel_sha256:
+        description: SHA-256 verified by the live S3 workflow
+        required: true
+        type: string
+
+permissions: {}
+concurrency: publish-ledgerroom
+
+env:
+  VERSION: ${{ inputs.version }}
+  DIGEST: ${{ inputs.wheel_sha256 }}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Reproduce and test the approved wheel
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(b[0-9]+)?$ ]]
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          python -m pip install uv==0.13.8
+          sh ci/candidate.sh candidate
+          wheel="candidate/ledgerroom-$VERSION-py3-none-any.whl"
+          echo "$DIGEST  $wheel" | sha256sum -c -
+          python -m pip install --no-deps "$wheel"
+          python -I -c 'import ledgerroom, os; assert ledgerroom.__version__ == os.environ["VERSION"]'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-wheel
+          path: candidate/*.whl
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-wheel
+          path: downloaded
+      - name: Stage only the digest-matched wheel
+        run: |
+          mkdir dist
+          wheel="ledgerroom-$VERSION-py3-none-any.whl"
+          cp "downloaded/$wheel" dist/
+          echo "$DIGEST  dist/$wheel" | sha256sum -c -
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
