@@ -16,6 +16,8 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r ci/docs-requirements.txt
       - run: python -m mkdocs build --strict
+      - name: Replay receipt validity research
+        run: python -S -m unittest discover -s protocol_v2
   release-rehearsal:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
