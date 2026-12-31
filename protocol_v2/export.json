@@ -1,0 +1,281 @@
+[
+  {
+    "case": "live",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [
+      {
+        "seq": 1,
+        "kind": "settle",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      }
+    ],
+    "tip": 1,
+    "artifact": "alpha",
+    "historical": true,
+    "current": "active"
+  },
+  {
+    "case": "undone",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [
+      {
+        "seq": 1,
+        "kind": "settle",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      },
+      {
+        "seq": 2,
+        "kind": "compensate",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      }
+    ],
+    "tip": 2,
+    "artifact": "alpha",
+    "historical": true,
+    "current": "reversed"
+  },
+  {
+    "case": "removed",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [
+      {
+        "seq": 1,
+        "kind": "settle",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      },
+      {
+        "seq": 2,
+        "kind": "compensate",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      }
+    ],
+    "tip": 2,
+    "artifact": null,
+    "historical": true,
+    "current": "reversed"
+  },
+  {
+    "case": "rollback",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [
+      {
+        "seq": 1,
+        "kind": "settle",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      }
+    ],
+    "tip": 2,
+    "artifact": "alpha",
+    "historical": true,
+    "current": "unknown"
+  },
+  {
+    "case": "unavailable",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [
+      {
+        "seq": 1,
+        "kind": "settle",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      }
+    ],
+    "tip": null,
+    "artifact": "alpha",
+    "historical": true,
+    "current": "unknown"
+  },
+  {
+    "case": "missing",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [
+      {
+        "seq": 1,
+        "kind": "settle",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      }
+    ],
+    "tip": 1,
+    "artifact": null,
+    "historical": true,
+    "current": "unknown"
+  },
+  {
+    "case": "replaced",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [
+      {
+        "seq": 1,
+        "kind": "settle",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      }
+    ],
+    "tip": 1,
+    "artifact": "beta",
+    "historical": true,
+    "current": "conflict"
+  },
+  {
+    "case": "foreign",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [
+      {
+        "seq": 1,
+        "kind": "settle",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      },
+      {
+        "seq": 2,
+        "kind": "compensate",
+        "receipt": {
+          "tenant": "west",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      }
+    ],
+    "tip": 2,
+    "artifact": "alpha",
+    "historical": true,
+    "current": "conflict"
+  },
+  {
+    "case": "gap",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [
+      {
+        "seq": 1,
+        "kind": "settle",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      },
+      {
+        "seq": 3,
+        "kind": "compensate",
+        "receipt": {
+          "tenant": "east",
+          "op": "r1",
+          "revision": 1,
+          "pin": "alpha"
+        }
+      }
+    ],
+    "tip": 3,
+    "artifact": "alpha",
+    "historical": true,
+    "current": "conflict"
+  },
+  {
+    "case": "absent",
+    "receipt": {
+      "tenant": "east",
+      "op": "r1",
+      "revision": 1,
+      "pin": "alpha"
+    },
+    "history": [],
+    "tip": 0,
+    "artifact": "alpha",
+    "historical": false,
+    "current": "unknown"
+  }
+]
