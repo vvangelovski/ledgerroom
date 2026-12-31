@@ -4,9 +4,10 @@ import hashlib
 import json
 from dataclasses import dataclass
 from threading import Lock
-from typing import Callable, Protocol
+from typing import Any, Callable, Protocol
 
-from . import Store, wire
+from . import Event, Store, wire
+from ._projection_state import validate_state
 
 
 class StaleSnapshot(Exception):
@@ -20,7 +21,7 @@ class Snapshot:
     body: str
 
     @property
-    def state(self):
+    def state(self) -> Any:
         return json.loads(self.body)
 
 
@@ -32,29 +33,39 @@ class Snapshots(Protocol):
 
 
 class MemorySnapshots:
-    def __init__(self):
-        self.rows = {}
+    def __init__(self) -> None:
+        self.rows: dict[str, Snapshot] = {}
         self.lock = Lock()
 
-    def load(self, key):
+    def load(self, key: str) -> Snapshot | None:
         with self.lock:
             return self.rows.get(key)
 
-    def replace(self, key, previous, current):
+    def replace(self, key: str, previous: Snapshot | None, current: Snapshot) -> None:
         with self.lock:
             if self.rows.get(key) != previous:
                 raise StaleSnapshot("Concurrent projection update")
             self.rows[key] = current
 
 
-def encode(value):
+def encode(value: object) -> str:
     body = json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":"))
     if json.loads(body) != value:
         raise ValueError("Projection state must round-trip through JSON")
     return body
 
 
-def digest(event):
+def _strict_body(state: object, revision: int) -> str:
+    validate_state(state, revision)
+    try:
+        return encode(state)
+    except (ValueError, RecursionError):
+        raise ValueError(
+            f"Projection revision {revision} at $: use JSON values that round-trip"
+        ) from None
+
+
+def digest(event: Event) -> str:
     return hashlib.sha256(wire.envelope(event)).hexdigest()
 
 
@@ -62,10 +73,10 @@ def digest(event):
 class Projection:
     name: str
     version: int
-    initial: Callable
-    reduce: Callable
+    initial: Callable[[], Any]
+    reduce: Callable[[Any, Event], Any]
 
-    def key(self, tenant, stream):
+    def key(self, tenant: str, stream: str) -> str:
         if type(self.version) is not int or self.version < 1:
             raise ValueError("Expected positive projection version")
         for part in (tenant, stream, self.name):
@@ -82,8 +93,8 @@ class Projection:
         stream: str,
         *,
         snapshots: Snapshots | None = None,
-        batch=500,
-        rebuild=False,
+        batch: int = 500,
+        rebuild: bool = False,
     ) -> Snapshot:
         """Fold a point-in-time prefix. Incremental batches save only completed state."""
         if (
@@ -102,10 +113,12 @@ class Projection:
         page = getattr(store, "projection_page", None)
         history = store.read(tenant, stream) if page is None else None
 
-        def read(offset, size):
+        def read(offset: int, size: int) -> tuple[Event, ...]:
             if history is not None:
                 return history[offset : offset + size]
-            return page(tenant, stream, offset, size)
+            assert page is not None
+            rows: tuple[Event, ...] = page(tenant, stream, offset, size)
+            return rows
 
         if revision:
             last = read(revision - 1, 1)
@@ -114,10 +127,13 @@ class Projection:
         if history is not None:
             ceiling = len(history)
         else:
-            ceiling = store.projection_head(tenant, stream)
+            paged: Any = store
+            ceiling = paged.projection_head(tenant, stream)
         if ceiling < revision or (old and old.revision > ceiling):
             raise StaleSnapshot("Source truncated")
-        result = cursor or Snapshot(0, "", encode(state))
+        strict = isinstance(self, StrictProjection)
+        body = _strict_body(state, revision) if strict else ""
+        result = cursor or Snapshot(0, "", body if strict else encode(state))
         while revision < ceiling:
             rows = read(revision, min(batch, ceiling - revision))
             if not rows or len(rows) > min(batch, ceiling - revision):
@@ -131,10 +147,23 @@ class Projection:
                     raise StaleSnapshot("Unexpected event or revision gap")
                 state = self.reduce(state, event)
                 revision += 1
-            result = Snapshot(revision, digest(rows[-1]), encode(state))
+                if strict:
+                    body = _strict_body(state, revision)
+            result = Snapshot(
+                revision, digest(rows[-1]), body if strict else encode(state)
+            )
             if snapshots is not None and not rebuild:
                 snapshots.replace(key, old, result)
                 old = result
         if rebuild and snapshots is not None:
             snapshots.replace(key, old, result)
         return result
+
+
+@dataclass(frozen=True)
+class StrictProjection(Projection):
+    """Reject noncanonical JSON trees at initialization, resume and each step.
+
+    Use a new version and rebuild when moving from an unchecked reducer.
+    Validation never rewrites the reducer's state.
+    """

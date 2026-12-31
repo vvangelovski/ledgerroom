@@ -115,3 +115,26 @@ class InMemory(Contract, unittest.TestCase):
             read = self.store.read
 
         self.assertEqual(balance.run(Basic(), "north", "stock").state, 21)
+
+
+class JsonReplay(unittest.TestCase):
+    def test_explicit_order_and_separate_lists(self):
+        def fold(state, event):
+            if event.revision == 1:
+                return {"order": ["z", "a"], "votes": {"z": [], "a": []}}
+            state["votes"][state["order"][0]].append(event.revision)
+            return state
+
+        projection = Projection("votes", 2, dict, fold)
+        expected = {"order": ["z", "a"], "votes": {"z": [2], "a": []}}
+        store = MemoryStore()
+        cache = MemorySnapshots()
+        populate(store, end=1)
+        projection.run(store, "north", "stock", snapshots=cache)
+        populate(store, start=2, end=2)
+        resumed = projection.run(store, "north", "stock", snapshots=cache)
+        self.assertEqual(resumed.state, expected)
+        for size in (1, 2):
+            self.assertEqual(
+                projection.run(store, "north", "stock", batch=size), resumed
+            )

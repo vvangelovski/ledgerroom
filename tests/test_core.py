@@ -41,6 +41,16 @@ class Contract:
             (Event("acme", "stock", 1, "stock", "receipt", "{}"),),
         )
 
+    def test_non_text_scope(self):
+        stored = Event("1", "2", 1, "id", "kind", "{}")
+        self.store.append(stored)
+        self.assertEqual(self.store.read("1", "2"), (stored,))
+        for tenant, stream in [(1, "2"), ("1", 2), ("01", "2")]:
+            with self.subTest(tenant=tenant, stream=stream):
+                self.assertEqual(self.store.read(tenant, stream), ())
+                self.assertEqual(self.store.projection_head(tenant, stream), 0)
+                self.assertEqual(self.store.projection_page(tenant, stream, 0, 1), ())
+
     def test_retry(self):
         self.store.append(entry())
         self.store.append(entry(2, "b"))
